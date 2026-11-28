@@ -28,11 +28,18 @@ func TestMCPSchemaDynamicOptionsFiltering(t *testing.T) {
 		t.Fatalf("expected search options description to state omit by default, got %q", fullSearchOpt)
 	}
 	fusionDesc := fullSearchSchema["properties"].(map[string]any)["fusion"].(map[string]any)["description"].(string)
-	if !strings.Contains(fusionDesc, "breaking news") || !strings.Contains(fusionDesc, "open research") {
-		t.Fatalf("expected fusion description to give clear usage guidance, got %q", fusionDesc)
+	if !strings.Contains(fusionDesc, "concurrent RRF fusion") || !strings.Contains(fusionDesc, "sequential failover") {
+		t.Fatalf("expected fusion description to state RRF vs failover semantics, got %q", fusionDesc)
 	}
 	if !strings.Contains(serverInstructions, "multi-source") || !strings.Contains(serverInstructions, "no_cache=true") || !strings.Contains(webSearchDescription, "breaking news") {
 		t.Fatalf("expected MCP prompts to highlight multi-source RRF fusion, breaking news, and no_cache")
+	}
+	if strings.Contains(serverInstructions, `detail="summary"`) {
+		t.Fatalf("serverInstructions must not hardcode search.detail default: %q", serverInstructions)
+	}
+	freshDesc := fullSearchSchema["properties"].(map[string]any)["freshness"].(map[string]any)["description"].(string)
+	if !strings.Contains(freshDesc, "YYYY-MM-DD..") || strings.Contains(freshDesc, "2026-") {
+		t.Fatalf("expected timeless date placeholders in freshness description, got %q", freshDesc)
 	}
 	noCacheDesc := fullSearchSchema["properties"].(map[string]any)["no_cache"].(map[string]any)["description"].(string)
 	if !strings.Contains(noCacheDesc, "omit by default") {
@@ -42,9 +49,13 @@ func TestMCPSchemaDynamicOptionsFiltering(t *testing.T) {
 		spec.OptExaSearchType,
 		spec.OptExaCategory,
 		spec.OptTavilySearchDepth,
+		spec.OptTavilyTopic,
 		spec.OptBraveMode,
+		spec.OptBraveThreshold,
 		spec.OptTinyFishDomainType,
 		spec.OptWSAIndustry,
+		spec.OptWSAMode,
+		"0|1|2",
 		spec.OptKeenableMode,
 		spec.OptZhihuWebSearchDB,
 		spec.OptZhihuSort,
@@ -70,11 +81,14 @@ func TestMCPSchemaDynamicOptionsFiltering(t *testing.T) {
 	for _, want := range []string{
 		spec.OptTavilyExtractDepth,
 		spec.OptTinyFishTTL,
+		"0=live",
 		spec.OptExaMaxAgeHours,
+		"-1..720",
 		spec.OptLinkupFetchMode,
 		spec.OptLinkupRenderJS,
 		spec.OptFirecrawlProxy,
 		spec.OptFirecrawlMaxPages,
+		"1-500 PDF pages",
 	} {
 		if !strings.Contains(fullFetchOpt, want) {
 			t.Fatalf("full fetch options description missing %q: %q", want, fullFetchOpt)
@@ -219,11 +233,18 @@ func TestMCPOutputSchemaCompactIsolationAndSync(t *testing.T) {
 	}
 	searchDefs := searchSchema["$defs"].(map[string]any)
 	fetchDefs := fetchSchema["$defs"].(map[string]any)
+	askSchema := buildAskOutputSchema()
+	askProps := askSchema["properties"].(map[string]any)
+	askDefs := askSchema["$defs"].(map[string]any)
 	assertStructPropsSync("SearchOutput", reflect.TypeFor[SearchOutput](), searchProps)
 	assertStructPropsSync("FetchOutput", reflect.TypeFor[FetchOutput](), fetchProps)
+	assertStructPropsSync("AskOutput", reflect.TypeFor[AskOutput](), askProps)
 	assertStructPropsSync("Result", reflect.TypeFor[core.Result](), searchDefs["Result"].(map[string]any)["properties"].(map[string]any))
 	assertStructPropsSync("Page", reflect.TypeFor[core.Page](), fetchDefs["Page"].(map[string]any)["properties"].(map[string]any))
 	assertStructPropsSync("PageSection", reflect.TypeFor[core.PageSection](), fetchDefs["PageSection"].(map[string]any)["properties"].(map[string]any))
+	assertStructPropsSync("Answer", reflect.TypeFor[core.Answer](), askDefs["Answer"].(map[string]any)["properties"].(map[string]any))
+	assertStructPropsSync("Citation", reflect.TypeFor[core.Citation](), askDefs["Citation"].(map[string]any)["properties"].(map[string]any))
+	assertStructPropsSync("Usage", reflect.TypeFor[core.Usage](), searchDefs["Usage"].(map[string]any)["properties"].(map[string]any))
 	assertStructPropsSync("Meta", reflect.TypeFor[core.Meta](), searchDefs["Meta"].(map[string]any)["properties"].(map[string]any))
 	assertStructPropsSync("ProviderReport", reflect.TypeFor[core.ProviderReport](), searchDefs["ProviderReport"].(map[string]any)["properties"].(map[string]any))
 	assertStructPropsSync("Cost", reflect.TypeFor[core.Cost](), searchDefs["Cost"].(map[string]any)["properties"].(map[string]any))
@@ -234,6 +255,7 @@ func TestMCPOutputSchemaCompactIsolationAndSync(t *testing.T) {
 	rel, auth, nextOff := 0.95, 0.9, 1200
 	var activeSearchOut SearchOutput
 	var activeFetchOut FetchOutput
+	var activeAskOut AskOutput
 
 	srv := mcp.NewServer(&mcp.Implementation{Name: "schema-verify", Version: "1.0"}, nil)
 	type emptyIn struct{}
@@ -250,6 +272,13 @@ func TestMCPOutputSchemaCompactIsolationAndSync(t *testing.T) {
 		OutputSchema: fetchSchema,
 	}, func(_ context.Context, _ *mcp.CallToolRequest, _ emptyIn) (*mcp.CallToolResult, FetchOutput, error) {
 		return buildToolCallResult(activeFetchOut.OK, activeFetchOut, "ok")
+	})
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:         "test_ask",
+		InputSchema:  map[string]any{"type": "object"},
+		OutputSchema: askSchema,
+	}, func(_ context.Context, _ *mcp.CallToolRequest, _ emptyIn) (*mcp.CallToolResult, AskOutput, error) {
+		return buildToolCallResult(activeAskOut.OK, activeAskOut, "ok")
 	})
 
 	ct, st := mcp.NewInMemoryTransports()
@@ -327,6 +356,41 @@ func TestMCPOutputSchemaCompactIsolationAndSync(t *testing.T) {
 		res, callErr := session.CallTool(ctx, &mcp.CallToolParams{Name: "test_fetch", Arguments: map[string]any{}})
 		if callErr != nil || res.IsError || res.StructuredContent == nil {
 			t.Fatalf("fetch output failed SDK schema validation: res=%+v err=%v", res, callErr)
+		}
+	}
+
+	// 3) 综合回答（含富 Citation + Usage + tool_calls）与空引用场景
+	askMeta := richMeta
+	askMeta.Providers = []core.ProviderReport{{
+		Name:      "xai",
+		Status:    core.ProviderStatusOK,
+		Results:   1,
+		LatencyMS: 320,
+		Usage:     &core.Usage{InputTokens: 100, OutputTokens: 50, CachedTokens: 20, ReasoningTokens: 10, ToolCalls: map[string]int{"web_search": 1}},
+	}}
+	for _, tc := range []AskOutput{
+		toAskOutput(&core.Envelope{
+			Schema: spec.SchemaVersion, OK: true, Kind: spec.KindAsk, Query: "what is go",
+			Answer: &core.Answer{
+				Text:  "Go is compiled [1].",
+				Model: "grok-4.3",
+				Citations: []core.Citation{{
+					Index: 1, Title: "Go", URL: "https://go.dev", Site: "go.dev",
+					Published: &now, Cited: true, OutOfScope: true, Source: "web",
+				}},
+			},
+			Meta: askMeta,
+		}),
+		toAskOutput(&core.Envelope{
+			Schema: spec.SchemaVersion, OK: true, Kind: spec.KindAsk, Query: "no citations",
+			Answer: &core.Answer{Text: "Plain answer.", Citations: []core.Citation{}},
+			Meta:   core.Meta{Strategy: "auto"},
+		}),
+	} {
+		activeAskOut = tc
+		res, callErr := session.CallTool(ctx, &mcp.CallToolParams{Name: "test_ask", Arguments: map[string]any{}})
+		if callErr != nil || res.IsError || res.StructuredContent == nil {
+			t.Fatalf("ask output failed SDK schema validation: res=%+v err=%v", res, callErr)
 		}
 	}
 }

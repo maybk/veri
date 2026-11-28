@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -35,12 +36,17 @@ type Loaded struct {
 	SearchProvidersExplicit       bool              // 用户在 config.toml 或 VERI_PROVIDERS 中显式配置了 search.providers
 	FusionProvidersGlobalExplicit bool              // 用户在 config.toml 中显式配置了 search.fusion_providers_global（含设 [] 关闭分池）
 	FetchProvidersExplicit        bool              // 用户在 config.toml 或 VERI_FETCH_PROVIDERS 中显式配置了 fetch.providers
+	AskProvidersExplicit          bool              // 用户在 config.toml 中显式配置了 ask.providers
 	PermWarning                   bool              // 配置文件含明文密钥且权限过宽（Unix 宽于 0600 或 Windows ACL 暴露）
 	VaultPermWarning              bool              // secrets.json 或 secret.key 权限过宽（Unix 宽于 0600 或 Windows ACL 暴露）
 	PlaintextProviders            []string          // config.toml 中存有明文密钥的 Provider 列表（不含明文值）
+	PlaintextHeaderKeys           []string          // config.toml 中存有敏感明文值的 custom_headers 键路径（不含明文值）
 	LogLevel                      string
 	LogFormat                     string
 	Credentials                   map[string]Credential
+	ResolvedHeaders               map[string]map[string]string
+	MissingHeaderRefs             []HeaderRefIssue
+	NamedVaultEntries             []NamedVaultEntry
 	VaultProviders                map[string]bool
 	AllSecrets                    []string
 }
@@ -48,28 +54,51 @@ type Loaded struct {
 // PeekUILang 仅从配置文件轻量读取 [ui] lang 字段，不校验完整配置树，也绝不访问或解密 secrets.json / secret.key。
 // 供 CLI 启动阶段解析界面语言使用，确保 --help、version 等无需凭据的命令保持零密钥接触与毫秒级启动。
 func PeekUILang(explicitPath string, getenv func(string) string) string {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	cfgPath, err := ResolvePath(explicitPath, getenv)
-	if err != nil {
-		return ""
-	}
-	info, err := os.Stat(cfgPath)
-	if err != nil || info.IsDir() || info.Size() > maxConfigFileBytes {
-		return ""
-	}
-	raw, err := os.ReadFile(filepath.Clean(cfgPath)) // #nosec G304 -- local CLI user-specified config file path
-	if err != nil {
+	raw, ok := readConfigFileForPeek(explicitPath, getenv)
+	if !ok {
 		return ""
 	}
 	var partial struct {
 		UI UIConfig `toml:"ui"`
 	}
-	if _, err := toml.Decode(string(raw), &partial); err != nil {
+	if _, err := toml.Decode(raw, &partial); err != nil {
 		return ""
 	}
 	return strings.TrimSpace(partial.UI.Lang)
+}
+
+// PeekAskEnabled 仅从配置文件轻量读取 [ask] / [ask.cli] / [ask.mcp] 开关状态，不触发完整校验或凭据库解密。
+func PeekAskEnabled(explicitPath string, getenv func(string) string) (cliEnabled, mcpEnabled bool) {
+	raw, ok := readConfigFileForPeek(explicitPath, getenv)
+	if !ok {
+		return false, false
+	}
+	var partial struct {
+		Ask AskConfig `toml:"ask"`
+	}
+	if _, err := toml.Decode(raw, &partial); err != nil {
+		return false, false
+	}
+	return partial.Ask.EffectiveCLI(), partial.Ask.EffectiveMCP()
+}
+
+func readConfigFileForPeek(explicitPath string, getenv func(string) string) (string, bool) {
+	if getenv == nil {
+		getenv = os.Getenv
+	}
+	cfgPath, err := ResolvePath(explicitPath, getenv)
+	if err != nil {
+		return "", false
+	}
+	info, err := os.Stat(cfgPath)
+	if err != nil || info.IsDir() || info.Size() > maxConfigFileBytes {
+		return "", false
+	}
+	raw, err := os.ReadFile(filepath.Clean(cfgPath)) // #nosec G304 -- local CLI user-specified config file path
+	if err != nil {
+		return "", false
+	}
+	return string(raw), true
 }
 
 // ResolvePath 按三端（macOS / Windows / Linux）统一优先级解析配置文件路径：
@@ -134,19 +163,21 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 	credProviders := spec.CredentialProviders()
 	cfg := Default()
 	out := &Loaded{
-		Path:           cfgPath,
-		Dir:            cfgDir,
-		SecretsDir:     secretsDir,
-		SecretsPath:    vault.SecretsPath(),
-		DefinedKeys:    make(map[string]bool),
-		EnvOverrides:   make(map[string]string),
-		LogLevel:       resolveLogLevel(getenv(spec.EnvLogLevel)),
-		LogFormat:      resolveLogFormat(getenv(spec.EnvLogFormat)),
-		Credentials:    make(map[string]Credential, len(credProviders)),
-		VaultProviders: make(map[string]bool, len(credProviders)),
+		Path:            cfgPath,
+		Dir:             cfgDir,
+		SecretsDir:      secretsDir,
+		SecretsPath:     vault.SecretsPath(),
+		DefinedKeys:     make(map[string]bool),
+		EnvOverrides:    make(map[string]string),
+		LogLevel:        resolveLogLevel(getenv(spec.EnvLogLevel)),
+		LogFormat:       resolveLogFormat(getenv(spec.EnvLogFormat)),
+		Credentials:     make(map[string]Credential, len(credProviders)),
+		ResolvedHeaders: make(map[string]map[string]string),
+		VaultProviders:  make(map[string]bool, len(credProviders)),
 	}
 	searchGlobalDefined := false
 	fetchGlobalDefined := false
+	askGlobalDefined := false
 
 	raw, fileMode, exists, readErr := readExistingConfigFile(cfgPath)
 	if readErr != nil {
@@ -162,21 +193,13 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 		for _, k := range meta.Keys() {
 			out.DefinedKeys[k.String()] = true
 		}
-		if meta.IsDefined("search", "providers") {
-			out.SearchProvidersExplicit = true
-		}
-		if meta.IsDefined("search", "providers_global") {
-			searchGlobalDefined = true
-		}
-		if meta.IsDefined("search", "fusion_providers_global") {
-			out.FusionProvidersGlobalExplicit = true
-		}
-		if meta.IsDefined("fetch", "providers") {
-			out.FetchProvidersExplicit = true
-		}
-		if meta.IsDefined("fetch", "providers_global") {
-			fetchGlobalDefined = true
-		}
+		out.SearchProvidersExplicit = meta.IsDefined("search", "providers")
+		searchGlobalDefined = meta.IsDefined("search", "providers_global")
+		out.FusionProvidersGlobalExplicit = meta.IsDefined("search", "fusion_providers_global")
+		out.FetchProvidersExplicit = meta.IsDefined("fetch", "providers")
+		fetchGlobalDefined = meta.IsDefined("fetch", "providers_global")
+		out.AskProvidersExplicit = meta.IsDefined("ask", "providers")
+		askGlobalDefined = meta.IsDefined("ask", "providers_global")
 		if undecoded := meta.Undecoded(); len(undecoded) > 0 {
 			return nil, unknownConfigKeysError(cfgPath, undecoded)
 		}
@@ -196,6 +219,11 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 	if out.FetchProvidersExplicit && !fetchGlobalDefined {
 		cfg.Fetch.ProvidersGlobal = nil
 	}
+	// 用户显式指定了 ask.providers 而未显式指定 ask.providers_global 时，
+	// 关闭内置默认非中文回答分链，严格尊重用户指定的统一顺序。
+	if out.AskProvidersExplicit && !askGlobalDefined {
+		cfg.Ask.ProvidersGlobal = nil
+	}
 	if err := validateConfig(&cfg); err != nil {
 		return nil, err
 	}
@@ -208,9 +236,6 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 	vaultSecrets, err := loadVaultSecrets(vault, secretsDir)
 	if err != nil {
 		return nil, err
-	}
-	for provName := range vaultSecrets {
-		out.VaultProviders[provName] = true
 	}
 
 	hasPlain := false
@@ -227,6 +252,14 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 		}
 	}
 
+	for key, val := range vaultSecrets {
+		if IsVaultSecretArg(key) {
+			emitSecretVariants(val, func(s string) { addSecrets([]string{s}) })
+			continue
+		}
+		out.VaultProviders[key] = true
+	}
+
 	credSpecs := cfg.Providers.CredentialSpecs()
 	for _, prov := range credProviders {
 		cred, allCandidateKeys := resolveCred(credSpecs[prov], spec.ProviderCredentialEnvVars(prov), vaultSecrets[prov], getenv)
@@ -236,6 +269,19 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 			out.PlaintextProviders = append(out.PlaintextProviders, prov)
 		}
 		addSecrets(allCandidateKeys)
+	}
+	hdrRes, err := resolveProviderCustomHeaders(&cfg.Providers, vaultSecrets, getenv, func(secret string) {
+		addSecrets([]string{secret})
+	})
+	if err != nil {
+		return nil, err
+	}
+	out.ResolvedHeaders = hdrRes.resolved
+	out.MissingHeaderRefs = hdrRes.missing
+	out.PlaintextHeaderKeys = hdrRes.plaintextKeys
+	out.NamedVaultEntries = buildNamedVaultEntries(vaultSecrets, hdrRes.vaultRefsUsedBy)
+	if len(out.PlaintextHeaderKeys) > 0 {
+		hasPlain = true
 	}
 	for _, proxySpec := range []string{
 		cfg.Network.Proxy,
@@ -277,6 +323,14 @@ func (l *Loaded) CredentialFor(provider string) Credential {
 		}
 	}
 	return l.Credentials[owner]
+}
+
+// HeadersFor 返回指定 Provider 解析后的生效自定义请求头副本（仅运行时使用，绝不写入配置视图）。
+func (l *Loaded) HeadersFor(provider string) map[string]string {
+	if l == nil || len(l.ResolvedHeaders[provider]) == 0 {
+		return nil
+	}
+	return maps.Clone(l.ResolvedHeaders[provider])
 }
 
 // RedactedConfig 返回已脱敏的生效配置树副本（供 TOML 与 JSON 输出共享）。

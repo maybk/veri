@@ -1,22 +1,23 @@
 # 项目架构与目录结构
 
-`veri` 是面向 AI Agent 和开发者的纯 Go 单二进制多源联网检索与网页 Markdown 提取工具，跨平台支持 macOS、Windows 与 Linux，同时提供命令行界面（CLI）、MCP 服务端（`veri mcp`）与 Agent Skill（`veri skill`）。
+`veri` 是面向 AI Agent 和开发者的纯 Go 单二进制多源联网检索、网页 Markdown 提取与联网问答工具，跨平台支持 macOS、Windows 与 Linux，同时提供命令行界面（CLI）、MCP 服务端（`veri mcp`）与 Agent Skill（`veri skill`）。
 
 ## 架构
 
 ```text
-main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router -> internal/provider/* -> internal/httpx
+main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router -> internal/provider/* -> internal/llmwire/* -> internal/httpx
 ```
 
 | 模块 | 职责 | 边界约束 |
 | --- | --- | --- |
 | [`internal/cli`](../../../internal/cli/README.md) | Cobra 命令行解析、双语终端词表、密钥管理与架构合规测试 | 薄适配层，不直接承载路由或网络请求 |
-| [`internal/mcpserver`](../../../internal/mcpserver/README.md) | 基于官方 MCP Go SDK 的 stdio 服务端（`web_search` / `web_fetch`） | 工具描述与结构化输出固定使用英文 |
+| [`internal/mcpserver`](../../../internal/mcpserver/README.md) | 基于官方 MCP Go SDK 的 stdio 服务端（`web_search` / `web_fetch` / 按需 `web_ask`） | 工具描述与结构化输出固定使用英文 |
 | [`internal/app`](../../../internal/app/README.md) | 显式 Provider 注册装配、CLI 磁盘缓存、MCP 内存缓存、并发请求合并与 `doctor` 诊断 | 禁用包级 `init()` 隐式注册 |
 | [`internal/update`](../../../internal/update/README.md) | 官方 Release 版本检查、摘要校验、安装形态识别与跨平台原子自更新 | 网络经 `httpx`，元数据与摘要仅信任官方源 |
-| [`internal/router`](../../../internal/router/README.md) | 链式自动回退、并发 RRF 融合、网页提取选路与 404/空结果短路、质量闸门、过滤模拟与预算截断 | 仅导入内部包 `core` / `mdscan` / `spec` / `textnorm` / `urlnorm` |
-| [`internal/provider`](../../../internal/provider/README.md) | 各云端检索/提取源与本地/GitHub 网页提取适配器 | 互不导入，不感知外层路由与缓存 |
-| [`internal/httpx`](../../../internal/httpx/README.md) | 安全 HTTP 客户端、SSRF 拨号拦截、TUN Fake-IP 放行、并发闸门与计费安全重试 | 严禁使用 `http.DefaultClient` |
+| [`internal/router`](../../../internal/router/README.md) | 链式自动回退、按角色隔离熔断、并发 RRF 融合、网页提取质量闸门、综合回答三档过滤与引用核查及预算截断 | 仅导入内部包 `core` / `mdscan` / `spec` / `textnorm` / `urlnorm` |
+| [`internal/provider`](../../../internal/provider/README.md) | 各云端检索/提取/综合回答源与本地/GitHub 网页提取适配器 | 互不导入，不感知外层路由与缓存 |
+| [`internal/llmwire`](../../../internal/llmwire/README.md) | 零外部 SDK 的大模型联网回答线协议层（Chat Completions / Responses / Messages 流式状态机与通用引用/错误分类原语） | 仅依赖标准库与内部基础包，协议子包互不导入 |
+| [`internal/httpx`](../../../internal/httpx/README.md) | 安全 HTTP 客户端、SSE 流式传输（空闲/总超时、体积上限与流内错误隔离停止）、SSRF 拨号拦截、TUN Fake-IP 放行、并发闸门与计费安全重试 | 严禁使用 `http.DefaultClient` |
 | [`internal/htmlmd`](../../../internal/htmlmd/README.md) | HTML DOM 预处理（代码块、公式/MathML、隐藏节点清洗）与紧凑 GFM Markdown 渲染 | 仅依赖标准库、`golang.org/x/net/html` 与 `mdscan` |
 | [`internal/keypool`](../../../internal/keypool/README.md) | 同厂商多密钥轮询、按状态退避冷却与失效隔离 | 仅依赖 Go 标准库 |
 | [`internal/urlnorm`](../../../internal/urlnorm/README.md) | URL 规范化、追踪参数剥离与融合去重键生成 | 仅依赖 Go 标准库 |
@@ -49,10 +50,11 @@ veri/
 │   ├── urlnorm/               # URL 规范化与追踪参数清洗
 │   ├── keypool/               # 多密钥轮询与冷却池
 │   ├── htmlmd/                # HTML 预处理归一化与紧凑 GFM Markdown 渲染
-│   ├── httpx/                 # SSRF 防护、Fake-IP 兼容与安全 HTTP 客户端
+│   ├── httpx/                 # SSRF 防护、Fake-IP 兼容、SSE 流式传输与安全 HTTP 客户端
+│   ├── llmwire/               # 大模型线协议层（completions / responses / messages 流式状态机）
 │   ├── config/                # TOML 配置校验与凭据合并
-│   ├── provider/              # 检索与正文提取源适配器
-│   │   ├── deepseek/          # DeepSeek Search & Fetch 适配器
+│   ├── provider/              # 检索、综合回答与正文提取源适配器
+│   │   ├── deepseek/          # DeepSeek Search / Fetch / 综合回答适配器
 │   │   ├── keenable/          # Keenable Search & Fetch 适配器
 │   │   ├── zhihu/             # 知乎开放平台全网与站内搜索适配器
 │   │   ├── exa/               # Exa Search & Contents 适配器
@@ -63,10 +65,13 @@ veri/
 │   │   ├── linkup/            # Linkup Search & Fetch 适配器
 │   │   ├── parallel/          # Parallel REST v1 Search & Extract 适配器
 │   │   ├── firecrawl/         # Firecrawl v2 Scrape & Search 适配器
+│   │   ├── xai/               # xAI Responses API（web_search / x_search）综合回答适配器
+│   │   ├── openai/            # OpenAI Responses / Chat Completions 双协议综合回答适配器（官方与兼容网关）
+│   │   ├── anthropic/         # Anthropic Messages API 通用综合回答适配器（官方与兼容中转）
 │   │   ├── github/            # GitHub REST API 结构化读取适配器
 │   │   ├── local/             # 本地纯 Go 网页提取与正文质量闸门
 │   │   └── providertest/      # 离线契约断言与手动联调测试套件
-│   ├── router/                # 检索回退、RRF 融合、质量升档与字符预算裁剪
+│   ├── router/                # 检索回退、RRF 融合、质量升档、综合回答与字符预算裁剪
 │   ├── app/                   # 依赖装配、磁盘/内存缓存与健康诊断
 │   ├── update/                # 版本检查、摘要校验与跨平台自更新
 │   ├── render/                # CLI / MCP 输出格式化与内容隔离包裹

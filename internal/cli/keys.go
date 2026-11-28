@@ -44,7 +44,7 @@ func supportedCredentialProvidersText() string {
 func newKeySetCmd(rt *runtimeEnv) *cobra.Command {
 	var appendMode bool
 	cmd := &cobra.Command{
-		Use:               "set <provider>",
+		Use:               "set <provider|vault:name>",
 		Short:             rt.cat.T("key.set.short"),
 		Long:              rt.cat.T("key.set.long", "providers", supportedCredentialProvidersText()),
 		Example:           rt.cat.T("key.set.example"),
@@ -72,20 +72,11 @@ func validateKeyProviderArgs(_ *cobra.Command, args []string) error {
 	return nil
 }
 
-func normalizeCredentialProviderArg(raw string) (string, error) {
-	provider, ok := spec.NormalizeCredentialProvider(raw)
-	if !ok {
-		valid := supportedCredentialProvidersText()
-		return "", core.NewError(core.CodeInvalidArgument, fmt.Sprintf("unsupported provider %q (valid: %s)", raw, valid)).
-			WithMsgKey("err.unsupported_provider").
-			WithParam("provider", raw).
-			WithParam("valid", valid)
+func runKeySaveCmd(cmd *cobra.Command, rt *runtimeEnv, rawTarget string, appendMode bool) error {
+	if config.IsVaultSecretArg(rawTarget) {
+		return runNamedVaultSecretSave(cmd, rt, rawTarget, appendMode)
 	}
-	return provider, nil
-}
-
-func runKeySaveCmd(cmd *cobra.Command, rt *runtimeEnv, rawProvider string, appendMode bool) error {
-	provider, err := normalizeCredentialProviderArg(rawProvider)
+	provider, err := config.NormalizeCredentialProvider(rawTarget)
 	if err != nil {
 		return err
 	}
@@ -135,6 +126,9 @@ func runKeySaveCmd(cmd *cobra.Command, rt *runtimeEnv, rawProvider string, appen
 				"path", res.SecretsPath,
 			))
 		}
+		if res.Changed {
+			maybeHintAskDisabledOnKeySet(rt, res.Provider)
+		}
 		return nil
 	}
 
@@ -144,10 +138,60 @@ func runKeySaveCmd(cmd *cobra.Command, rt *runtimeEnv, rawProvider string, appen
 			"total", strconv.Itoa(res.Total),
 			"path", res.SecretsPath,
 		))
+		maybeHintAskDisabledOnKeySet(rt, res.Provider)
 		return nil
 	}
 	_, _ = fmt.Fprintln(rt.stdout, rt.cat.T("key.set.done",
 		"provider", res.Provider,
+		"path", res.SecretsPath,
+	))
+	maybeHintAskDisabledOnKeySet(rt, res.Provider)
+	return nil
+}
+
+func maybeHintAskDisabledOnKeySet(rt *runtimeEnv, provider string) {
+	if rt.flags.quiet {
+		return
+	}
+	info, ok := spec.LookupProvider(provider)
+	if !ok || info.Roles != spec.RoleAsk {
+		return
+	}
+	cliOn, mcpOn := config.PeekAskEnabled(rt.flags.configPath, rt.getenv)
+	if cliOn || mcpOn {
+		return
+	}
+	pal := term.DetectPalette(rt.stderr, rt.flags.noColor, rt.getenv)
+	_, _ = fmt.Fprintln(rt.stderr, pal.Dim(rt.cat.T("key.set.ask_disabled_hint", "provider", provider)))
+}
+
+func runNamedVaultSecretSave(cmd *cobra.Command, rt *runtimeEnv, rawRef string, appendMode bool) error {
+	if appendMode {
+		return core.NewError(core.CodeInvalidArgument, "custom secret `vault:<name>` is a single value and does not support `-a/--append`").
+			WithMsgKey("err.vault_secret_no_append")
+	}
+	canonRef, err := config.ValidateVaultSecretRef(rawRef)
+	if err != nil {
+		return err
+	}
+	prompt := rt.cat.T("key.set.vault_prompt", "ref", canonRef)
+	secret, err := term.ReadSecret(cmd.Context(), rt.stdin, rt.stderr, prompt, false)
+	if err != nil {
+		if isInputInterrupted(err) {
+			return handledExitError{code: clikit.ExitInterrupted}
+		}
+		return core.WrapError(core.CodeInvalidArgument, err.Error(), err)
+	}
+	secretsDir, err := config.ResolveSecretsDir(rt.flags.configPath, rt.getenv)
+	if err != nil {
+		return core.WrapError(core.CodeInvalidArgument, err.Error(), err)
+	}
+	res, err := config.SaveNamedVaultSecret(secretsDir, canonRef, secret)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintln(rt.stdout, rt.cat.T("key.set.vault_done",
+		"ref", res.Ref,
 		"path", res.SecretsPath,
 	))
 	return nil
@@ -161,14 +205,17 @@ func isInputInterrupted(err error) bool {
 
 func newKeyUnsetCmd(rt *runtimeEnv) *cobra.Command {
 	return &cobra.Command{
-		Use:               "unset <provider>",
+		Use:               "unset <provider|vault:name>",
 		Aliases:           []string{"rm", "delete"},
 		Short:             rt.cat.T("key.unset.short"),
 		Long:              rt.cat.T("key.unset.long", "providers", supportedCredentialProvidersText()),
 		ValidArgsFunction: completeCredentialProviderArg,
 		Args:              requireExactArgs(1, "err.missing_key_provider", ""),
 		RunE: func(_ *cobra.Command, args []string) error {
-			provider, err := normalizeCredentialProviderArg(args[0])
+			if config.IsVaultSecretArg(args[0]) {
+				return runNamedVaultSecretUnset(rt, args[0])
+			}
+			provider, err := config.NormalizeCredentialProvider(args[0])
 			if err != nil {
 				return err
 			}
@@ -190,6 +237,27 @@ func newKeyUnsetCmd(rt *runtimeEnv) *cobra.Command {
 	}
 }
 
+func runNamedVaultSecretUnset(rt *runtimeEnv, rawRef string) error {
+	canonRef, err := config.ValidateVaultSecretRef(rawRef)
+	if err != nil {
+		return err
+	}
+	secretsDir, err := config.ResolveSecretsDir(rt.flags.configPath, rt.getenv)
+	if err != nil {
+		return core.WrapError(core.CodeInvalidArgument, err.Error(), err)
+	}
+	removed, canonRef, secretsPath, err := config.DeleteNamedVaultSecret(secretsDir, canonRef)
+	if err != nil {
+		return err
+	}
+	if !removed {
+		_, _ = fmt.Fprintln(rt.stdout, rt.cat.T("key.unset.vault_none", "ref", canonRef))
+		return nil
+	}
+	_, _ = fmt.Fprintln(rt.stdout, rt.cat.T("key.unset.vault_done", "ref", canonRef, "path", secretsPath))
+	return nil
+}
+
 type keyListEntry struct {
 	Provider       string `json:"provider"`
 	ActiveSource   string `json:"active_source"`
@@ -198,8 +266,9 @@ type keyListEntry struct {
 }
 
 type keyListJSONOutput struct {
-	SecretsPath string         `json:"secrets_path"`
-	Keys        []keyListEntry `json:"keys"`
+	SecretsPath  string                   `json:"secrets_path"`
+	Keys         []keyListEntry           `json:"keys"`
+	VaultSecrets []config.NamedVaultEntry `json:"vault_secrets,omitempty"`
 }
 
 func newKeyListCmd(rt *runtimeEnv) *cobra.Command {
@@ -229,7 +298,7 @@ func newKeyListCmd(rt *runtimeEnv) *cobra.Command {
 				if len(cred.Keys) > 0 {
 					parts := make([]string, 0, len(cred.Keys))
 					for _, k := range cred.Keys {
-						parts = append(parts, redact.MaskKey(k))
+						parts = append(parts, redact.MaskSecret(k))
 					}
 					masked = strings.Join(parts, ",")
 				}
@@ -255,8 +324,9 @@ func newKeyListCmd(rt *runtimeEnv) *cobra.Command {
 
 			if jsonOut {
 				text, jErr := render.MarshalEnvelopeJSON(keyListJSONOutput{
-					SecretsPath: loaded.SecretsPath,
-					Keys:        entries,
+					SecretsPath:  loaded.SecretsPath,
+					Keys:         entries,
+					VaultSecrets: loaded.NamedVaultEntries,
 				})
 				if jErr != nil {
 					return jErr
@@ -296,11 +366,49 @@ func newKeyListCmd(rt *runtimeEnv) *cobra.Command {
 					return val
 				},
 			})
+			if len(loaded.NamedVaultEntries) > 0 {
+				writeNamedVaultEntriesTable(rt, pal, loaded.NamedVaultEntries)
+			}
 			return nil
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, rt.cat.T("key.list.flag.json"))
 	return cmd
+}
+
+func writeNamedVaultEntriesTable(rt *runtimeEnv, pal term.Palette, entries []config.NamedVaultEntry) {
+	_, _ = fmt.Fprintln(rt.stdout)
+	_, _ = fmt.Fprintln(rt.stdout, pal.Bold(rt.cat.T("key.list.vault_secrets_header")))
+	unusedLabel := rt.cat.T("table.val.unused")
+	vaultSourceLabel := rt.cat.T("table.val.source_vault")
+	headers := []string{
+		rt.cat.T("table.vault_secrets.ref"),
+		rt.cat.T("table.vault_secrets.source"),
+		rt.cat.T("table.vault_secrets.masked"),
+		rt.cat.T("table.vault_secrets.used_by"),
+	}
+	rows := make([][]string, 0, len(entries))
+	for _, item := range entries {
+		usedBy := unusedLabel
+		if len(item.UsedBy) > 0 {
+			usedBy = strings.Join(item.UsedBy, ", ")
+		}
+		rows = append(rows, []string{item.Ref, vaultSourceLabel, item.Masked, usedBy})
+	}
+	term.WriteTable(rt.stdout, headers, rows, term.TableStyle{
+		Header: pal.Bold,
+		Cell: func(col int, val string) string {
+			switch col {
+			case 1:
+				return pal.Green(val)
+			case 3:
+				if val == unusedLabel {
+					return pal.Dim(val)
+				}
+			}
+			return val
+		},
+	})
 }
 
 func completeCredentialProviderArg(_ *cobra.Command, args []string, toComplete string) ([]string, cobra.ShellCompDirective) {
@@ -309,11 +417,18 @@ func completeCredentialProviderArg(_ *cobra.Command, args []string, toComplete s
 	}
 	prefix := strings.ToLower(strings.TrimSpace(toComplete))
 	providers := spec.CredentialProviders()
-	out := make([]string, 0, len(providers))
+	out := make([]string, 0, len(providers)+1)
 	for _, p := range providers {
 		if strings.HasPrefix(p, prefix) {
 			out = append(out, p)
 		}
 	}
-	return out, cobra.ShellCompDirectiveNoFileComp
+	directive := cobra.ShellCompDirectiveNoFileComp
+	if strings.HasPrefix(spec.CredSourceVaultPrefix, prefix) {
+		out = append(out, spec.CredSourceVaultPrefix)
+		if len(out) == 1 {
+			directive |= cobra.ShellCompDirectiveNoSpace
+		}
+	}
+	return out, directive
 }

@@ -12,6 +12,7 @@
 - `root.go`：根命令装配、裸查询防误触守卫、全局标志绑定与进程退出码映射。
 - `search.go`：`veri search` 子命令、过滤标志、本地缓存绕过（`--no-cache`）与结果输出。
 - `fetch.go`：`veri fetch` 子命令（支持单页、多 URL 并发与 `stdin` 批量输入）、章节/关键词定位、缓存命中提示与分段偏移提示。
+- `ask.go`：`veri ask` 联网综合回答子命令、深度/过滤/扩展选项解析、TTY 阶段进度行与双语用量摘要输出。
 - `admin.go`：`veri providers` 与 `veri doctor` 子命令。
 - `config_cmd.go`：`veri config` 配置项读写、查看、模板生成与补全子命令。
 - `cache_cmd.go`：`veri cache info / clear` 统一缓存策略查看与本地磁盘缓存清理子命令。

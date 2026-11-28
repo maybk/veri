@@ -1,0 +1,7 @@
+data: {"id":"chatcmpl_openai_1","model":"gpt-5-search-api","choices":[{"index":0,"delta":{"role":"assistant","content":"Go 1.27 ships standard "}}]}
+
+data: {"id":"chatcmpl_openai_1","model":"gpt-5-search-api","choices":[{"index":0,"delta":{"content":"encoding/json/v2 ([Go Docs](https://go.dev/doc/go1.27?utm_source=oa)).","annotations":[{"type":"url_citation","url_citation":{"url":"https://go.dev/doc/go1.27?utm_source=oa","title":"Go Docs","start_index":40,"end_index":92}}]}}]}
+
+data: {"id":"chatcmpl_openai_1","model":"gpt-5-search-api","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":310,"completion_tokens":48,"prompt_tokens_details":{"cached_tokens":64}}}
+
+data: [DONE]

@@ -36,14 +36,24 @@ type Options struct {
 	FetchProvidersExplicit bool
 	FetchTimeout           time.Duration
 	FetchMaxChars          int
-	Logger                 *slog.Logger
+
+	AnswerProviders         []string
+	AnswerProvidersGlobal   []string
+	AnswerProvidersExplicit bool
+	DefaultAskDepth         core.AskDepth
+	AskTimeout              time.Duration
+	AskDeepTimeout          time.Duration
+	AskStrictFilters        bool
+	AskMaxChars             int
+	Logger                  *slog.Logger
 }
 
-// Router 维护已启用的 Searcher 与 Fetcher 注册表并执行统一路由决策。
+// Router 维护已启用的 Searcher、Fetcher 与 Answerer 注册表并执行统一路由决策。
 type Router struct {
 	opts           Options
 	searchers      map[string]core.Searcher
 	fetchers       map[string]core.Fetcher
+	answerers      map[string]core.Answerer
 	specialists    []core.SpecialistFetcher
 	localFetch     core.Fetcher
 	health         *healthTracker
@@ -89,11 +99,27 @@ func New(opts Options, providers []core.Provider) *Router {
 			opts.FetchProvidersGlobal = spec.DefaultFetchProvidersGlobal()
 		}
 	}
+	if len(opts.AnswerProviders) == 0 {
+		opts.AnswerProviders = spec.DefaultAnswerProviders()
+		if len(opts.AnswerProvidersGlobal) == 0 && !opts.AnswerProvidersExplicit {
+			opts.AnswerProvidersGlobal = spec.DefaultAnswerProvidersGlobal()
+		}
+	}
+	if opts.DefaultAskDepth == "" {
+		opts.DefaultAskDepth = core.AskDepthQuick
+	}
+	if opts.AskTimeout <= 0 {
+		opts.AskTimeout = spec.DefaultAnswerTimeout
+	}
+	if opts.AskDeepTimeout <= 0 {
+		opts.AskDeepTimeout = spec.DefaultAnswerDeepTimeout
+	}
 
 	r := &Router{
 		opts:           opts,
 		searchers:      make(map[string]core.Searcher),
 		fetchers:       make(map[string]core.Fetcher),
+		answerers:      make(map[string]core.Answerer),
 		health:         newHealthTracker(),
 		stragglerGrace: defaultFusionStragglerGrace,
 		logger:         opts.Logger,
@@ -114,6 +140,9 @@ func New(opts Options, providers []core.Provider) *Router {
 			} else if key == spec.ProviderLocal {
 				r.localFetch = f
 			}
+		}
+		if a, ok := p.(core.Answerer); ok {
+			r.answerers[key] = a
 		}
 	}
 	return r
@@ -143,6 +172,27 @@ func (r *Router) EnabledSearchers() []string {
 // EnabledFetchers 按当前生效 FetchStrategy 的优先级顺序返回可用 Fetcher 名称列表。
 func (r *Router) EnabledFetchers() []string {
 	return r.resolveFetchChainOrder(r.opts.FetchProviders, r.opts.FetchProvidersGlobal, true)
+}
+
+// EnabledAnswerers 按 ask.providers 优先顺序返回当前已启用的 Answerer 名称列表。
+func (r *Router) EnabledAnswerers() []string {
+	chain, _ := r.resolveAnswerers(r.opts.AnswerProviders, false)
+	seen := make(map[string]struct{}, len(chain))
+	out := make([]string, 0, len(r.answerers))
+	for _, a := range chain {
+		name := canonicalProviderKey(a.Name())
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	var extras []string
+	for name := range r.answerers {
+		if _, dup := seen[name]; !dup {
+			extras = append(extras, name)
+		}
+	}
+	slices.Sort(extras)
+	out = append(out, extras...)
+	return out
 }
 
 // DefaultSearchStrategy 返回当前生效的默认检索路由策略。
@@ -260,6 +310,24 @@ func (r *Router) ActiveSearchChainGlobal() []string {
 	return global
 }
 
+// ActiveAskChain 返回中文或统一问答模式实际执行的已启用回答链顺序（不含未列出的额外源）。
+func (r *Router) ActiveAskChain() []string {
+	return r.filterEnabledAnswerers(r.opts.AnswerProviders)
+}
+
+// ActiveAskChainGlobal 返回非中文问题实际执行的回答链顺序；当未启用独立非中文分链或顺序与主链相同时返回 nil。
+func (r *Router) ActiveAskChainGlobal() []string {
+	if len(r.opts.AnswerProvidersGlobal) == 0 {
+		return nil
+	}
+	primary := r.ActiveAskChain()
+	global := r.filterEnabledAnswerers(r.opts.AnswerProvidersGlobal)
+	if len(global) == 0 || slices.Equal(global, primary) {
+		return nil
+	}
+	return global
+}
+
 // resolveFusionPoolCandidates 返回融合模式候选检索源、是否属于自动推导池以及是否命中独立非中文分池。
 func (r *Router) resolveFusionPoolCandidates(nonChinese bool) (chain []core.Searcher, autoDerived bool, useGlobalPool bool) {
 	if nonChinese {
@@ -308,6 +376,18 @@ func searcherNames(chain []core.Searcher) []string {
 func (r *Router) filterEnabledSearchers(candidates []string) []string {
 	chain, _ := r.resolveSearchers(candidates, false)
 	return searcherNames(orderAutoSearchers(chain, nil, nil))
+}
+
+func (r *Router) filterEnabledAnswerers(candidates []string) []string {
+	chain, _ := r.resolveAnswerers(candidates, false)
+	if len(chain) == 0 {
+		return nil
+	}
+	out := make([]string, len(chain))
+	for i, a := range chain {
+		out[i] = canonicalProviderKey(a.Name())
+	}
+	return out
 }
 
 func (r *Router) weightFor(name string) float64 {

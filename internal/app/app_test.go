@@ -69,6 +69,9 @@ func TestProviderStatusTimeoutAndDetailsWhenAllEnabled(t *testing.T) {
 		"LINKUP_API_KEY":      "lk-test-linkup-1234",
 		"PARALLEL_API_KEY":    "par-test-parallel-1234",
 		"FIRECRAWL_API_KEY":   "fc-test-firecrawl-1234",
+		"XAI_API_KEY":         "xai-test-key-1234567890",
+		"OPENAI_API_KEY":      "sk-openai-test-key-1234567890",
+		"ANTHROPIC_API_KEY":   "sk-ant-test-key-1234567890",
 	}
 	loaded, err := config.LoadWithEnv(cfgPath, func(k string) string { return env[k] })
 	if err != nil {
@@ -92,11 +95,14 @@ func TestProviderStatusTimeoutAndDetailsWhenAllEnabled(t *testing.T) {
 		spec.ProviderLinkup:     "10s/25s",
 		spec.ProviderParallel:   "10s/25s",
 		spec.ProviderFirecrawl:  "10s/45s",
+		spec.ProviderXAI:        "2m0s/5m0s",
+		spec.ProviderOpenAI:     "2m0s/5m0s",
+		spec.ProviderAnthropic:  "2m0s/5m0s",
 		spec.ProviderGitHub:     "10s",
 		spec.ProviderLocal:      "10s",
 	}
 	wantDetails := map[string]string{
-		spec.ProviderDeepSeek:   "concurrency=4",
+		spec.ProviderDeepSeek:   "concurrency=4, ask_conc=2, deep_effort=high",
 		spec.ProviderKeenable:   "mode=pro",
 		spec.ProviderZhihuWeb:   "db=all",
 		spec.ProviderZhihu:      "zhihu.com",
@@ -108,6 +114,9 @@ func TestProviderStatusTimeoutAndDetailsWhenAllEnabled(t *testing.T) {
 		spec.ProviderLinkup:     "depth=fast, fetch=standard",
 		spec.ProviderParallel:   "mode=fast",
 		spec.ProviderFirecrawl:  "proxy=auto, max_pdf=20",
+		spec.ProviderXAI:        "sources=web,x, ask_conc=2",
+		spec.ProviderOpenAI:     "wire=responses, ask_conc=2",
+		spec.ProviderAnthropic:  "tool=web_search_20250305, ask_conc=2",
 		spec.ProviderGitHub:     "concurrency=4",
 		spec.ProviderLocal:      "min_chars=300, max_bytes=5MB",
 	}
@@ -121,6 +130,10 @@ func TestProviderStatusTimeoutAndDetailsWhenAllEnabled(t *testing.T) {
 		if st.Details != wantDetails[st.Name] {
 			t.Errorf("provider %q Details = %q, want %q", st.Name, st.Details, wantDetails[st.Name])
 		}
+	}
+	wantAskOrder := []string{spec.ProviderDeepSeek, spec.ProviderXAI, spec.ProviderOpenAI, spec.ProviderAnthropic}
+	if got := application.EnabledAnswerers(); !slices.Equal(got, wantAskOrder) {
+		t.Fatalf("EnabledAnswerers() = %v, want %v", got, wantAskOrder)
 	}
 
 	timeoutCases := []struct {

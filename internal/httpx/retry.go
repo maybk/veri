@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"veri/internal/spec"
 )
 
 const (
@@ -18,7 +20,7 @@ const (
 )
 
 // ShouldRetryStatus 判断上游明确返回的 HTTP 状态码是否安全且允许重试。
-// 仅当收到明确未计费的 408 / 429 / 500 / 502 / 503 / 504 响应时返回 true；
+// 仅当收到明确未计费的 408 / 429 / 500 / 502 / 503 / 504 / 529 响应时返回 true；
 // 网络读超时或连接中断未拿到状态码时绝不重试，防止重复扣费。
 func ShouldRetryStatus(status int) bool {
 	switch status {
@@ -27,7 +29,8 @@ func ShouldRetryStatus(status int) bool {
 		http.StatusInternalServerError,
 		http.StatusBadGateway,
 		http.StatusServiceUnavailable,
-		http.StatusGatewayTimeout:
+		http.StatusGatewayTimeout,
+		spec.StatusOverloaded:
 		return true
 	default:
 		return false

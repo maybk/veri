@@ -81,6 +81,17 @@ func (a *App) scrubEnvelopeSecrets(env *core.Envelope) {
 			env.Pages[i].Error.Hint = a.ScrubText(env.Pages[i].Error.Hint)
 		}
 	}
+	if env.Answer != nil {
+		env.Answer.Text = a.ScrubText(env.Answer.Text)
+		env.Answer.Model = a.ScrubText(env.Answer.Model)
+		for i := range env.Answer.Citations {
+			env.Answer.Citations[i].URL = a.ScrubText(env.Answer.Citations[i].URL)
+			env.Answer.Citations[i].Title = a.ScrubText(env.Answer.Citations[i].Title)
+			env.Answer.Citations[i].Site = a.ScrubText(env.Answer.Citations[i].Site)
+			env.Answer.Citations[i].Snippet = a.ScrubText(env.Answer.Citations[i].Snippet)
+			env.Answer.Citations[i].Source = a.ScrubText(env.Answer.Citations[i].Source)
+		}
+	}
 	if env.Error != nil {
 		env.Error.Message = a.ScrubText(env.Error.Message)
 		env.Error.Hint = a.ScrubText(env.Error.Hint)

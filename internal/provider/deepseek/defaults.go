@@ -12,8 +12,18 @@ const (
 	DefaultSearchTimeout = spec.DefaultProviderSearchTimeout
 	// DefaultFetchTimeout 是单次网页抓取默认超时时间（缓存命中约 120ms，冷抓超时后尽快回退）。
 	DefaultFetchTimeout = spec.DefaultDeepSeekFetchTimeout
-	// DefaultConcurrency 是默认最大并发数。
+	// DefaultAnswerTimeout 是快速模式综合回答默认总超时时间。
+	DefaultAnswerTimeout = spec.DefaultAnswerTimeout
+	// DefaultAnswerDeepTimeout 是深度思考模式综合回答默认总超时时间。
+	DefaultAnswerDeepTimeout = spec.DefaultAnswerDeepTimeout
+	// DefaultConcurrency 是检索与抓取默认最大并发数。
 	DefaultConcurrency = spec.DefaultProviderConcurrency
+	// DefaultAnswerConcurrency 是综合回答独立闸门默认最大并发数。
+	DefaultAnswerConcurrency = spec.DefaultAnswerConcurrency
+	// DefaultAnswerModel 是 DeepSeek 联网工具默认模型标识。
+	DefaultAnswerModel = "deepseek-flash"
+	// DefaultDeepEffort 是深度思考模式默认推理强度。
+	DefaultDeepEffort = spec.DeepSeekEffortHigh
 
 	maxQueryRunes     = 128
 	maxExcludeSites   = 50

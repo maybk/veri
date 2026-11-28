@@ -90,8 +90,9 @@ func TestArchitectureBoundaries(t *testing.T) {
 	const modulePrefix = "veri/"
 
 	cjkAllowlist := map[string]bool{
-		"internal/textnorm/time.go":    true, // 中文日期格式解析模板（2006年01月02日）
-		"internal/textnorm/quality.go": true, // 中文反爬验证与软 404 特征词匹配
+		"internal/textnorm/time.go":             true, // 中文日期格式解析模板（2006年01月02日）
+		"internal/textnorm/quality.go":          true, // 中文反爬验证与软 404 特征词匹配
+		"internal/provider/deepseek/prompts.go": true, // DeepSeek latest_reminder 协议规定的中文星期与语言标识
 	}
 
 	var goFiles []string
@@ -240,6 +241,10 @@ func checkImportBoundary(t *testing.T, relFile, pkgDir, impPath, modulePrefix st
 		if isNonStdlib && !strings.HasPrefix(impPath, modulePrefix) {
 			t.Errorf("%s in internal/core imports external dependency %q", relFile, impPath)
 		}
+	default:
+		if (pkgDir == "internal/llmwire" || strings.HasPrefix(pkgDir, "internal/llmwire/")) && isNonStdlib && !strings.HasPrefix(impPath, modulePrefix) {
+			t.Errorf("%s in %s imports external dependency %q (only stdlib and internal base packages are permitted)", relFile, pkgDir, impPath)
+		}
 	}
 
 	if impPath == modulePrefix+"clikit/i18n" && pkgDir != "internal/cli" {
@@ -347,12 +352,20 @@ func checkImportBoundary(t *testing.T, relFile, pkgDir, impPath, modulePrefix st
 		if !slices.Contains([]string{"clikit/redact", "internal/core", "internal/spec", "internal/textnorm", "internal/keypool"}, sub) {
 			t.Errorf("%s in internal/httpx imports forbidden package %q", relFile, sub)
 		}
+	case pkgDir == "internal/llmwire" || strings.HasPrefix(pkgDir, "internal/llmwire/"):
+		allowed := []string{"internal/core", "internal/httpx", "internal/mdscan", "internal/spec", "internal/textnorm", "internal/urlnorm"}
+		if strings.HasPrefix(pkgDir, "internal/llmwire/") {
+			allowed = append(allowed, "internal/llmwire")
+		}
+		if !slices.Contains(allowed, sub) {
+			t.Errorf("%s in %s imports forbidden package %q", relFile, pkgDir, sub)
+		}
 	case strings.HasPrefix(pkgDir, "internal/provider/") && pkgDir != "internal/provider/providertest":
 		allowed := []string{"internal/core", "internal/mdscan", "internal/spec", "internal/textnorm", "internal/httpx", "internal/keypool", "internal/urlnorm"}
 		if pkgDir == "internal/provider/local" {
 			allowed = append(allowed, "internal/htmlmd")
 		}
-		if !slices.Contains(allowed, sub) {
+		if !slices.Contains(allowed, sub) && sub != "internal/llmwire" && !strings.HasPrefix(sub, "internal/llmwire/") {
 			t.Errorf("%s imports forbidden internal package %q", relFile, sub)
 		}
 	}

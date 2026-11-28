@@ -53,7 +53,7 @@ func parseKeyAssignment(lines []string, startIdx int) (key, trailingComment stri
 		return "", "", startIdx, false
 	}
 	rawKey := strings.TrimSpace(line[:origEq])
-	if !isBareTOMLKey(rawKey) {
+	if !isASCIIIdentifier(rawKey) {
 		return "", "", startIdx, false
 	}
 	afterEq := line[origEq+1:]
@@ -143,20 +143,6 @@ func leadingWhitespace(line string) string {
 		i++
 	}
 	return line[:i]
-}
-
-func isBareTOMLKey(k string) bool {
-	if k == "" {
-		return false
-	}
-	for i := range len(k) {
-		c := k[i]
-		ok := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '-'
-		if !ok {
-			return false
-		}
-	}
-	return true
 }
 
 // scanTOMLValueLine 在跳过字符串字面量的前提下统计方括号嵌套深度，并返回行内注释 '#' 起始偏移（未出现返回 -1）。

@@ -1,0 +1,8 @@
+{
+  "error": {
+    "message": "tools: `allowed_domains` is not supported by `deepseek_web_search` (request_id: req_sanitized_400)",
+    "type": "invalid_request_error",
+    "param": null,
+    "code": "invalid_request_error"
+  }
+}

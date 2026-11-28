@@ -90,8 +90,8 @@ func (r *Router) searchFusion(ctx context.Context, req *core.SearchRequest, chai
 					se = se.WithProvider(s.Name())
 				}
 				stragglerCanceled := fusionCtx.Err() != nil && ctx.Err() == nil && (se.Code == core.CodeUpstreamTimeout || errors.Is(err, context.Canceled))
-				if !stragglerCanceled {
-					r.health.recordError(s.Name(), se)
+				if !stragglerCanceled && !isContextCanceled(ctx, err) {
+					r.health.recordError(spec.RoleSearch, s.Name(), se)
 				}
 				status := core.ProviderStatusError
 				if se.Code == core.CodeUpstreamTimeout || errors.Is(fusionCtx.Err(), context.DeadlineExceeded) || stragglerCanceled {
@@ -112,7 +112,7 @@ func (r *Router) searchFusion(ctx context.Context, req *core.SearchRequest, chai
 				return nil
 			}
 
-			r.health.recordSuccess(s.Name())
+			r.health.recordSuccess(spec.RoleSearch, s.Name())
 			filtered, emuNotes := applyEmulation(plan, out.Results)
 			if len(filtered) > 0 && totalGroups >= 2 {
 				group := providerGroup(s.Name())

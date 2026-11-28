@@ -2,13 +2,13 @@
 
 > 寻找各检索源的免费额度、参考价格、API Key 申请入口与日常用法，请先看 [使用指南](./usage.md)。
 
-`veri` 采用正交适配器架构：检索源实现 `core.Searcher`，网页提取源实现 `core.Fetcher`。启动时按 `providers.<name>.enabled` 与已配置的凭据启用对应适配器，未启用或未配置密钥的适配器静默跳过。
+`veri` 采用正交适配器架构：检索源实现 `core.Searcher`，网页提取源实现 `core.Fetcher`，联网综合回答源实现 `core.Answerer`。启动时按 `providers.<name>.enabled` 与已配置的凭据启用对应适配器，未启用或未配置密钥的适配器静默跳过。
 
 ## 内置适配器矩阵
 
 | 标识 (`name`) | 角色 | 默认端点 | 凭据环境变量 | 主要技术特性 |
 | --- | --- | --- | --- | --- |
-| `deepseek` | `search`, `fetch` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | 提供 `/v1/tools/search` 与 `/v1/tools/fetch`；检索支持 `site:`、`-site:`、`after:`、`before:` 操作符拼装，查询总长上限 128 个 Unicode 字符；提取默认超时 `10s` |
+| `deepseek` | `search`, `fetch`, `ask` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | 提供 `/v1/tools/search`、`/v1/tools/fetch` 与 `/chat/completions`（流式综合回答）；检索支持 `site:`、`-site:`、`after:`、`before:`（128 字符上限）；回答支持 `quick` / `deep` 深度与来源发布时间核查 |
 | `keenable` | `search`, `fetch` | `https://api.keenable.ai` | `KEENABLE_API_KEY` | 提供 `/v1/search`（默认关闭合成卡片）与 `GET /v1/fetch`（支持 `--fresh`）；支持域名过滤与发布时间窗；默认数据策略会留存查询与结果 |
 | `zhihu` | `search` | `https://developer.zhihu.com` | `ZHIHU_API_KEY`<br>`ZHIHU_ACCESS_SECRET` | 知乎站内问答与专栏搜索（`zhihu_search`，单次最多 10 条，仅限 `zhihu.com`）；支持赞同/评论/时间排序，`-s zhihu.com` 自动优先，非知乎站点过滤自动跳过 |
 | `zhihu_web` | `search` | `https://developer.zhihu.com` | 共享 `ZHIHU_API_KEY`<br>`ZHIHU_ACCESS_SECRET` | 知乎开放平台中文全网搜索（`global_search`，单次最多 20 条）；支持索引库切换、时间过滤与高亮/UTM 清洗，与 `zhihu` 共用密钥且配额独立 |
@@ -20,6 +20,9 @@
 | `linkup` | `search`, `fetch` | `https://api.linkup.so` | `LINKUP_API_KEY` | 提供 `/v1/search`（固定结构化结果、默认 `fast` 深度）与 `/v1/fetch`（支持 HTML/PDF 与按需 JS 渲染升档）；支持域名白/黑名单与日期范围过滤 |
 | `parallel` | `search`, `fetch` | `https://api.parallel.ai` | `PARALLEL_API_KEY` | 提供 `/v1/search`（默认 `fast` 模式，支持域名/路径前缀与起始日期过滤）与 `/v1/extract`（支持 JS 渲染与 PDF，`--fresh` 实时抓取）；标准条款允许去标识化用于模型训练（EU 端点 `eu.parallel.ai` 需配 `mode="basic"`） |
 | `firecrawl` | `search`, `fetch` | `https://api.firecrawl.dev` | `FIRECRAWL_API_KEY` | 提供 v2 `/v2/scrape`（默认 `proxy=auto` 抗反爬、PDF 页数上限保护与内层状态校验）与 `/v2/search`；云端强制配 Key，自托管 `base_url` 支持无 Key 运行（仅本机回环放行 `http://`，局域网/远程实例需经 `https://`） |
+| `xai` | `ask` | `https://api.x.ai/v1` | `XAI_API_KEY` | xAI Responses API（`web_search` + `x_search`，默认同时启用；传 `-s` 收窄为 `web`，传 `xai.handles` 收窄为 `x`）；`web` 支持最多 5 个互斥域名过滤，`x` 支持最多 20 个账号与日期过滤；返回实收账单并支持中转与 `custom_headers` |
+| `openai` | `ask` | `https://api.openai.com/v1` | `OPENAI_API_KEY` | 支持 `responses`（默认，标准 `web_search` 支持最多各 100 个域名白/黑名单）与 `chat_completions`；支持自定义 `base_url`、`auth_header`、`web_search_tool` 与 `custom_headers` 对接官方及兼容网关 |
+| `anthropic` | `ask` | `https://api.anthropic.com/v1` | `ANTHROPIC_API_KEY` | 通用 Anthropic Messages API 联网问答适配器；官方 `web_search_20250305` 支持最多 100 条含路径前缀的互斥域名过滤与 `max_uses`，并可通过 `base_url`、`auth_header`、`web_search_tool` 与 `custom_headers` 接入兼容中转 |
 | `github` | `fetch` | `https://api.github.com` | `GITHUB_TOKEN` / `GH_TOKEN`（可选） | 识别 `github.com` 仓库主页、`blob` 源码文件（含 `#L10-L20` 行范围）、Issue、PR（含行级审查评论）、仓库级 Discussion、Commit 与 Release（含 `latest` 及含斜杠 Tag），输出结构化 Markdown；组织级 `/orgs/<org>/discussions/<n>` 自动交由通用提取链处理 |
 | `local` | `fetch` | 本地直连抓取 | 无需密钥 | 纯 Go 本地抓取 HTML、Markdown（含 Frontmatter 解析与弱内容自动降级 HTML）、纯文本与 JSON，内置流式 SSR 还原、Readability 正文提取与反爬拦截页检测 |
 
@@ -43,7 +46,7 @@
 
 ## 厂商扩展选项
 
-可通过 CLI `-o key=value`（提取同时支持 `--fresh`）或 MCP `options` 字典（及 `web_fetch` 的 `fresh` 字段）按次传入专属参数，不属于当前命中源的参数会被忽略：
+可通过 CLI `-o key=value`（提取同时支持 `--fresh`）或 MCP `options` 字典（及 `web_fetch` 的 `fresh` 字段）按次传入专属参数。未指定 `-p` 时，`search` 与 `ask` 若传入仅归属单一源的参数会自动路由至该源（`search -F` 自动纳入融合池）；显式指定 `-p` 或混用多源参数时，非当前命中源的参数会被忽略：
 
 | 参数键 | 兼容简写 | 适用源 | 可选值与说明 |
 | --- | --- | --- | --- |
@@ -72,6 +75,20 @@
 | `linkup.render_js` | `linkup_render_js` | `linkup`（提取） | `true` / `false`（未显式指定且因反爬或 JS 拦截页升档时自动启用） |
 | `firecrawl.proxy` | `firecrawl_proxy` | `firecrawl`（提取） | `auto`（默认）、`basic`、`enhanced` |
 | `firecrawl.max_pages` | `firecrawl_max_pages` | `firecrawl`（提取） | `1`–`500` 整数；限制单次提取解析的最大 PDF 页数（默认 `20`） |
+| `deepseek.effort` | `deepseek_effort` | `deepseek`（回答） | `low`、`high`（默认）、`max`（仅 `--depth deep` 生效） |
+| `xai.sources` | `xai_sources` | `xai`（回答） | 逗号分隔：`web`、`x`、`web,x`（默认；传 `-s` 收窄为 `web`，传 `xai.handles` 收窄为 `x`） |
+| `xai.handles` | `xai_handles` | `xai`（回答） | 逗号分隔限定 X 账号（最多 20 个，与 `xai.exclude_handles` 互斥；未显式指定 `xai.sources` 且未传 `-s` 时收窄为 `x`，显式排除 `x` 时报错） |
+| `xai.exclude_handles` | `xai_exclude_handles` | `xai`（回答） | 逗号分隔排除 X 账号（最多 20 个，与 `xai.handles` 互斥；未显式指定 `xai.sources` 时自动补开 `x`，显式排除 `x` 时报错） |
+| `xai.max_turns` | `xai_max_turns` | `xai`（回答） | `1`–`20` 整数；覆盖工具调用最大轮数（`quick` 默认 `2`，`deep` 默认不限） |
+| `openai.effort` | `openai_effort` | `openai`（回答） | `none`、`low`、`medium`、`high`（仅 `responses` 协议生效） |
+| `openai.search_context_size` | `openai_search_context_size` | `openai`（回答） | `low`、`medium`、`high`（覆盖搜索上下文规模；`quick` 默认 `low`，`deep` 默认 `high`） |
+| `anthropic.max_uses` | `anthropic_max_uses` | `anthropic`（回答） | `1`–`50` 整数；覆盖标准 `web_search_*` 工具单次最大搜索次数（仅标准工具生效） |
+
+## 联网问答路由（`ask`）
+
+- **按需开启与语种分链**：默认关闭，通过 `ask.enabled` 或 `ask.cli.enabled` / `ask.mcp.enabled` 开启；中文问题走 `ask.providers`，非中文问题走 `ask.providers_global`（设 `[]` 或仅配 `ask.providers` 时统一走主链，单 `-p` 禁用回退）。未传 `-p` 且 `-o` 同属一源时自动定向该源；回答源的密钥池、并发与冷却均与 `search` / `fetch` 相互独立。
+- **过滤降级与引用核查**：支持原生过滤的条件直接透传；不支持时默认转为提示词约束并在回答后核查引用，超出限定范围的来源会标记 `out_of_scope: true`（不会删除）；传入 `--strict` 时跳过不支持原生过滤的回答源。
+- **实时进度与来源展示**：实时展示检索与思考进度（交互终端单行刷新，MCP 推送进度通知），完成后一次性输出正文与编号来源引用；正文未出现内联编号时在 `## Sources` 展开前 10 条参考来源（完整列表保留在 JSON 与 MCP 结构化输出中）。
 
 ## 状态检查与连通性诊断
 

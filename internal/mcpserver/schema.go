@@ -17,6 +17,8 @@ const (
 	maxFetchMaxChars           = 100000
 	minTimeoutMS               = 500
 	maxTimeoutMS               = 120000
+
+	freshnessParamDescription = `Optional time range: "day", "week", "month", "year", "7d", "3m", "1y", "YYYY-MM-DD..", or "YYYY-MM-DD..YYYY-MM-DD".`
 )
 
 // SearchInput 定义 web_search 工具的 JSON 参数结构体（与 CLI search 能力对等）。
@@ -121,7 +123,7 @@ func buildSearchInputSchema(def searchSchemaDefaults, enabledSearchers []string)
 		},
 		"freshness": map[string]any{
 			"type":        "string",
-			"description": `Optional time range: "day", "week", "month", "year", "7d", "3m", "1y", "2026-08-01..", or "2026-08-01..2026-08-31".`,
+			"description": freshnessParamDescription,
 		},
 		"lang": map[string]any{
 			"type":        "array",
@@ -134,7 +136,7 @@ func buildSearchInputSchema(def searchSchemaDefaults, enabledSearchers []string)
 		},
 		"fusion": map[string]any{
 			"type":        "boolean",
-			"description": fmt.Sprintf("Set true for concurrent RRF fusion with multi-source consensus — recommended for breaking news, open research, comparisons, and cross-verification (uses language-aware config fusion pools or top 3 enabled when providers is omitted; combines with providers[] to fuse explicit sources) — or false for sequential fallback (default strategy from config: %s).", effStrategy),
+			"description": fmt.Sprintf("Set true for concurrent RRF fusion (combines with providers[] if passed); false for sequential failover (config default: %s).", effStrategy),
 		},
 		"strict": map[string]any{
 			"type":        "boolean",
@@ -146,7 +148,7 @@ func buildSearchInputSchema(def searchSchemaDefaults, enabledSearchers []string)
 		},
 		"no_cache": map[string]any{
 			"type":        "boolean",
-			"description": "Bypass MCP in-process search cache for this call; omit by default and set true only when re-checking live or breaking updates.",
+			"description": "Bypass in-process search cache for this call; omit by default and set true only for live re-checks.",
 		},
 		"timeout_ms": map[string]any{
 			"type":        "integer",
@@ -232,7 +234,7 @@ func buildFetchInputSchema(def fetchSchemaDefaults, enabledFetchers []string) ma
 		},
 		"fresh": map[string]any{
 			"type":        "boolean",
-			"description": "Bypass MCP memory and local disk caches and force live upstream extraction when supported.",
+			"description": "Bypass memory and disk caches for live upstream extraction when supported; omit by default.",
 		},
 		"options": map[string]any{
 			"type":                 "object",
@@ -299,7 +301,7 @@ func searchOptionsDescription(enabledSearchers []string) string {
 			provider: spec.ProviderTencentWSA,
 			items: []string{
 				fmt.Sprintf("%q", spec.OptWSAIndustry),
-				fmt.Sprintf("%q", spec.OptWSAMode),
+				fmt.Sprintf("%q [0|1|2]", spec.OptWSAMode),
 			},
 		},
 		{
@@ -309,7 +311,7 @@ func searchOptionsDescription(enabledSearchers []string) string {
 		{
 			provider: spec.ProviderZhihu,
 			items: []string{
-				fmt.Sprintf("%q [Zhihu Q&A/articles sort, e.g. VoteUpCount:desc]", spec.OptZhihuSort),
+				fmt.Sprintf("%q [Zhihu sort, e.g. VoteUpCount:desc]", spec.OptZhihuSort),
 			},
 		},
 		{
@@ -346,11 +348,11 @@ func fetchOptionsDescription(enabledFetchers []string) string {
 		},
 		{
 			provider: spec.ProviderTinyFish,
-			items:    []string{fmt.Sprintf("%q", spec.OptTinyFishTTL)},
+			items:    []string{fmt.Sprintf("%q [seconds >=0; 0=live]", spec.OptTinyFishTTL)},
 		},
 		{
 			provider: spec.ProviderExa,
-			items:    []string{fmt.Sprintf("%q", spec.OptExaMaxAgeHours)},
+			items:    []string{fmt.Sprintf("%q [-1..%d hours; 0=live, -1=cache]", spec.OptExaMaxAgeHours, spec.MaxExaContentsAgeHours)},
 		},
 		{
 			provider: spec.ProviderLinkup,
@@ -363,7 +365,7 @@ func fetchOptionsDescription(enabledFetchers []string) string {
 			provider: spec.ProviderFirecrawl,
 			items: []string{
 				fmt.Sprintf("%q [%s|%s|%s]", spec.OptFirecrawlProxy, spec.FirecrawlProxyAuto, spec.FirecrawlProxyBasic, spec.FirecrawlProxyEnhanced),
-				fmt.Sprintf("%q", spec.OptFirecrawlMaxPages),
+				fmt.Sprintf("%q [1-%d PDF pages]", spec.OptFirecrawlMaxPages, spec.MaxFirecrawlPDFPages),
 			},
 		},
 	}

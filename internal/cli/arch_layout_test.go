@@ -193,6 +193,7 @@ func checkProviderPackageLayouts(t *testing.T, repoRoot string) {
 		if idx, exists := knownByDir[dir]; exists {
 			targets[idx].hasSearch = targets[idx].hasSearch || info.Roles.Has(spec.RoleSearch)
 			targets[idx].hasFetch = targets[idx].hasFetch || info.Roles.Has(spec.RoleFetch)
+			targets[idx].hasAsk = targets[idx].hasAsk || info.Roles.Has(spec.RoleAsk)
 			targets[idx].hasWire = targets[idx].hasWire || info.Name != spec.ProviderLocal
 			continue
 		}
@@ -201,6 +202,7 @@ func checkProviderPackageLayouts(t *testing.T, repoRoot string) {
 			dir:       dir,
 			hasSearch: info.Roles.Has(spec.RoleSearch),
 			hasFetch:  info.Roles.Has(spec.RoleFetch),
+			hasAsk:    info.Roles.Has(spec.RoleAsk),
 			hasWire:   info.Name != spec.ProviderLocal,
 		})
 	}

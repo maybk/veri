@@ -16,6 +16,7 @@ func (a *App) ensureMCP() {
 		mcpOpts := a.baseRouterOpts
 		mcpOpts.SearchMaxChars = cfg.MCP.SearchMaxChars
 		mcpOpts.ContentMaxChars = cfg.MCP.ContentMaxChars
+		mcpOpts.AskMaxChars = cfg.MCP.AskMaxChars
 		// MCP 抓取路由强制不设路由级截断，完整正文交由 fetchCache 缓存后在 FetchMCP 按请求动态切片分页。
 		mcpOpts.FetchMaxChars = 0
 

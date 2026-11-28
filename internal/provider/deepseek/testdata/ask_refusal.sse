@@ -1,0 +1,7 @@
+data: {"id":"ask-refusal-001","object":"chat.completion.chunk","created":1795847400,"model":"deepseek-flash","system_fingerprint":"fp_sanitized","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"ask-refusal-001","object":"chat.completion.chunk","created":1795847400,"model":"deepseek-flash","system_fingerprint":"fp_sanitized","choices":[{"index":0,"delta":{"content":"Partial answer before safety review."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"ask-refusal-001","object":"chat.completion.chunk","created":1795847400,"model":"deepseek-flash","system_fingerprint":"fp_sanitized","choices":[{"index":0,"delta":{"content":""},"logprobs":null,"finish_reason":"content_filter"}],"usage":{"prompt_tokens":120,"completion_tokens":28,"total_tokens":148,"prompt_tokens_details":{"cached_tokens":0}}}
+
+data: [DONE]

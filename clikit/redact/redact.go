@@ -17,6 +17,18 @@ var sensitiveHeaders = map[string]struct{}{
 	"set-cookie":           {},
 }
 
+var (
+	sensitiveHeaderSubstrings = []string{
+		"authorization", "authenticate", "oauth", "token", "secret", "cookie",
+		"password", "passwd", "credential", "session", "signature", "apikey",
+		"accesskey", "secretkey", "privatekey",
+	}
+	sensitiveHeaderSegments = map[string]struct{}{
+		"auth": {}, "key": {}, "sig": {}, "pass": {}, "pwd": {}, "jwt": {},
+	}
+	maskAuthSchemePrefixes = []string{"bearer ", "token ", "digest "}
+)
+
 var sensitiveQueryKeys = map[string]struct{}{
 	"key":                  {},
 	"api_key":              {},
@@ -49,7 +61,7 @@ var (
 )
 
 // DefaultPrefixes 是常见云端与开发者平台令牌前缀集合，脱敏时保留前缀以辅助排障。
-var DefaultPrefixes = []string{"github_pat_", "tvly-", "keen_", "exa_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "sk-", "tp-", "fc-"}
+var DefaultPrefixes = []string{"github_pat_", "tvly-", "keen_", "exa_", "xai-", "ghp_", "gho_", "ghu_", "ghs_", "ghr_", "sk-", "tp-", "fc-"}
 
 // LooksLikeSecret 判断单个无空白字符串是否疑似常见 API Key 或访问令牌，用于防误将凭据当作查询词或路径回显。
 func LooksLikeSecret(raw string) bool {
@@ -65,21 +77,51 @@ func LooksLikeSecret(raw string) bool {
 	return strings.HasPrefix(s, "BSA") && len(s) >= 24
 }
 
-// MaskKey 使用默认前缀表将密钥脱敏为「前缀 + … + 末 4 位」（如 "sk-…a1b2"）。
-// 短密钥统一返回 "****"，"env:VAR" 引用表达式原样保留，空字符串返回 ""。
+// MaskKey 使用默认前缀表将配置中的密钥或引用表达式脱敏为「前缀 + … + 末 4 位」（如 "sk-…a1b2"）。
+// 短密钥统一返回 "****"，合法的 "env:VAR" 与 "vault:NAME" 引用表达式原样保留，空字符串返回 ""。
 func MaskKey(raw string) string {
 	return MaskKeyWithPrefixes(raw, DefaultPrefixes)
 }
 
-// MaskKeyWithPrefixes 使用自定义令牌前缀表将密钥脱敏，保证至少隐藏 6 个字符。
+// MaskKeyWithPrefixes 使用自定义令牌前缀表将配置中的密钥或引用表达式脱敏，保证至少隐藏 6 个字符。
 func MaskKeyWithPrefixes(raw string, prefixes []string) string {
 	trimmed := strings.TrimSpace(raw)
 	if trimmed == "" {
 		return ""
 	}
-	if strings.HasPrefix(strings.ToLower(trimmed), "env:") && !strings.ContainsAny(trimmed, ",\r\n") {
+	if isValidSecretRefExpr(trimmed) {
 		return trimmed
 	}
+	return MaskSecretWithPrefixes(trimmed, prefixes)
+}
+
+// MaskSecret 将已解析的真实密钥值脱敏（绝不豁免 env:/vault: 前缀；Basic 凭据完整隐藏，Bearer/Token 独立遮蔽载荷）。
+func MaskSecret(raw string) string {
+	return MaskSecretWithPrefixes(raw, DefaultPrefixes)
+}
+
+// MaskSecretWithPrefixes 使用自定义前缀表对已解析的真实密钥值脱敏，保证至少隐藏 6 个字符。
+func MaskSecretWithPrefixes(raw string, prefixes []string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	lower := strings.ToLower(trimmed)
+	if strings.HasPrefix(lower, "basic ") && strings.TrimSpace(trimmed[len("basic "):]) != "" {
+		return "Basic [REDACTED]"
+	}
+	for _, scheme := range maskAuthSchemePrefixes {
+		if strings.HasPrefix(lower, scheme) {
+			payload := strings.TrimSpace(trimmed[len(scheme):])
+			if payload != "" {
+				return trimmed[:len(scheme)] + maskTokenBody(payload, prefixes)
+			}
+		}
+	}
+	return maskTokenBody(trimmed, prefixes)
+}
+
+func maskTokenBody(trimmed string, prefixes []string) string {
 	runes := []rune(trimmed)
 	if len(runes) < 12 {
 		return "****"
@@ -98,10 +140,100 @@ func MaskKeyWithPrefixes(raw string, prefixes []string) string {
 	return string(runes[:2]) + "…" + suffix
 }
 
-// IsSensitiveHeader 判断 HTTP 头名称是否承载认证凭据或会话 Cookie。
+func isValidSecretRefExpr(trimmed string) bool {
+	lower := strings.ToLower(trimmed)
+	switch {
+	case strings.HasPrefix(lower, "env:"):
+		name := trimmed[len("env:"):]
+		if name == "" {
+			return false
+		}
+		for i := range len(name) {
+			c := name[i]
+			isLetter := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'
+			isDigit := c >= '0' && c <= '9'
+			if i == 0 && !isLetter {
+				return false
+			}
+			if !isLetter && !isDigit {
+				return false
+			}
+		}
+		return true
+	case strings.HasPrefix(lower, "vault:"):
+		name := lower[len("vault:"):]
+		if name == "" || len(name) > 64 {
+			return false
+		}
+		for i := range len(name) {
+			c := name[i]
+			isLower := c >= 'a' && c <= 'z'
+			isDigit := c >= '0' && c <= '9'
+			if i == 0 && !isLower && !isDigit {
+				return false
+			}
+			if !isLower && !isDigit && c != '_' && c != '-' {
+				return false
+			}
+		}
+		return true
+	default:
+		return false
+	}
+}
+
+// IsSensitiveHeader 判断 HTTP 头名称是否承载认证凭据、网关令牌或会话 Cookie。
 func IsSensitiveHeader(name string) bool {
-	_, ok := sensitiveHeaders[strings.ToLower(strings.TrimSpace(name))]
-	return ok
+	lowerName := strings.ToLower(strings.TrimSpace(name))
+	if lowerName == "" {
+		return false
+	}
+	if _, ok := sensitiveHeaders[lowerName]; ok {
+		return true
+	}
+	for _, kw := range sensitiveHeaderSubstrings {
+		if strings.Contains(lowerName, kw) {
+			return true
+		}
+	}
+	for _, seg := range strings.FieldsFunc(lowerName, func(r rune) bool { return r == '-' || r == '_' }) {
+		if _, ok := sensitiveHeaderSegments[seg]; ok {
+			return true
+		}
+	}
+	return false
+}
+
+// SensitiveURLValues 提取 URL 中的内嵌密码与敏感查询参数值（供全链路脱敏器与明文审计使用）。
+func SensitiveURLValues(raw string) []string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || !strings.Contains(trimmed, "://") {
+		return nil
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	if u.User != nil {
+		if pw, ok := u.User.Password(); ok && pw != "" {
+			out = append(out, pw)
+		}
+	}
+	if u.RawQuery != "" {
+		q := u.Query()
+		for k, vals := range q {
+			if _, sensitive := sensitiveQueryKeys[strings.ToLower(strings.TrimSpace(k))]; !sensitive {
+				continue
+			}
+			for _, v := range vals {
+				if tv := strings.TrimSpace(v); tv != "" {
+					out = append(out, tv)
+				}
+			}
+		}
+	}
+	return out
 }
 
 // SanitizeURL 移除 URL 中的用户名密码，并将敏感查询参数值替换为 [REDACTED]。
@@ -205,7 +337,7 @@ func NewScrubber(secrets []string) *strings.Replacer {
 	seen := make(map[string]struct{}, len(secrets))
 	for _, s := range secrets {
 		s = strings.TrimSpace(s)
-		if len([]rune(s)) < 6 || strings.HasPrefix(strings.ToLower(s), "env:") {
+		if len([]rune(s)) < 6 {
 			continue
 		}
 		if _, exists := seen[s]; !exists {
@@ -221,7 +353,7 @@ func NewScrubber(secrets []string) *strings.Replacer {
 	})
 	pairs := make([]string, 0, len(cleaned)*2)
 	for _, s := range cleaned {
-		pairs = append(pairs, s, MaskKey(s))
+		pairs = append(pairs, s, MaskSecret(s))
 	}
 	return strings.NewReplacer(pairs...)
 }
@@ -249,7 +381,7 @@ func ScrubWith(text string, rep *strings.Replacer) string {
 			if len(sub) != 3 {
 				return m
 			}
-			return sub[1] + MaskKey(sub[2])
+			return sub[1] + MaskSecret(sub[2])
 		})
 		out = basicAuthRe.ReplaceAllString(out, "${1}[REDACTED]")
 	}

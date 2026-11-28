@@ -1,11 +1,11 @@
 package router
 
 import (
-	"slices"
 	"sync"
 	"time"
 
 	"veri/internal/core"
+	"veri/internal/spec"
 )
 
 type circuitEntry struct {
@@ -26,23 +26,31 @@ func newHealthTracker() *healthTracker {
 	}
 }
 
-func (h *healthTracker) recordSuccess(provider string) {
+func healthKey(role spec.Role, provider string) string {
+	if role == 0 {
+		return provider
+	}
+	return role.String() + "/" + provider
+}
+
+func (h *healthTracker) recordSuccess(role spec.Role, provider string) {
 	if h == nil || provider == "" {
 		return
 	}
 	h.mu.Lock()
-	delete(h.entries, provider)
+	delete(h.entries, healthKey(role, provider))
 	h.mu.Unlock()
 }
 
-func (h *healthTracker) recordError(provider string, se *core.Error) {
+func (h *healthTracker) recordError(role spec.Role, provider string, se *core.Error) {
 	if h == nil || provider == "" || se == nil {
 		return
 	}
+	key := healthKey(role, provider)
 	now := h.nowFn()
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	cur := h.entries[provider]
+	cur := h.entries[key]
 	switch se.Code {
 	case core.CodeUpstreamTimeout, core.CodeUpstreamUnavailable:
 		cur.failures++
@@ -61,49 +69,55 @@ func (h *healthTracker) recordError(provider string, se *core.Error) {
 	default:
 		return
 	}
-	h.entries[provider] = cur
+	h.entries[key] = cur
 }
 
-func (h *healthTracker) isDegraded(provider string, now time.Time) bool {
+func (h *healthTracker) isDegraded(role spec.Role, provider string, now time.Time) bool {
 	if h == nil {
 		return false
 	}
 	h.mu.Lock()
-	cur, ok := h.entries[provider]
+	cur, ok := h.entries[healthKey(role, provider)]
 	h.mu.Unlock()
 	return ok && now.Before(cur.degradedUntil)
 }
 
-// orderByHealth 将处于故障或配额/鉴权冷却窗口内的 Provider 稳定后置，仅在同时存在健康与降级候选时重排。
-func orderByHealth[T core.Provider](h *healthTracker, chain []T) []T {
+// orderByHealth 在单次持锁快照后以 O(N) 稳定分区将指定角色下处于降级窗口的 Provider 后置，
+// 避免并发读写竞态破坏排序比较器的严格弱序不变式。
+func orderByHealth[T core.Provider](h *healthTracker, role spec.Role, chain []T) []T {
 	if h == nil || len(chain) <= 1 {
 		return chain
 	}
 	now := h.nowFn()
+	degraded := make([]bool, len(chain))
 	hasHealthy := false
 	hasDegraded := false
-	for _, p := range chain {
-		if h.isDegraded(p.Name(), now) {
+
+	h.mu.Lock()
+	for i, p := range chain {
+		cur, ok := h.entries[healthKey(role, p.Name())]
+		if ok && now.Before(cur.degradedUntil) {
+			degraded[i] = true
 			hasDegraded = true
 		} else {
 			hasHealthy = true
 		}
 	}
+	h.mu.Unlock()
+
 	if !hasDegraded || !hasHealthy {
 		return chain
 	}
-	out := slices.Clone(chain)
-	slices.SortStableFunc(out, func(a, b T) int {
-		da := h.isDegraded(a.Name(), now)
-		db := h.isDegraded(b.Name(), now)
-		switch {
-		case !da && db:
-			return -1
-		case da && !db:
-			return 1
-		default:
-			return 0
+	out := make([]T, 0, len(chain))
+	for i, p := range chain {
+		if !degraded[i] {
+			out = append(out, p)
 		}
-	})
+	}
+	for i, p := range chain {
+		if degraded[i] {
+			out = append(out, p)
+		}
+	}
 	return out
 }

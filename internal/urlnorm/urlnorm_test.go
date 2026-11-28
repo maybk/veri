@@ -38,8 +38,8 @@ func TestKey(t *testing.T) {
 		t.Fatalf("semicolon-separated queries must not collide: %q vs %q", semiA, semiB)
 	}
 
-	// StripTrackingParams preserves original host/trailing-slash/fragment while stripping tracking params.
-	stripped := StripTrackingParams("http://www.example.com/post/?id=42&utm_medium=rss&fbclid=xyz#top")
+	// StripTrackingParams preserves original host/trailing-slash/fragment while stripping tracking params (including trk).
+	stripped := StripTrackingParams("http://www.example.com/post/?id=42&utm_medium=rss&fbclid=xyz&trk=share_1#top")
 	if stripped != "http://www.example.com/post/?id=42#top" {
 		t.Fatalf("unexpected StripTrackingParams: %q", stripped)
 	}

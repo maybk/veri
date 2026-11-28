@@ -110,12 +110,12 @@ func newFetchCmd(rt *runtimeEnv) *cobra.Command {
 				return handleCommandError(rt, outFormat == spec.FormatJSON, spec.KindFetch, primaryLabel, env, fetchErr)
 			}
 
-			if !rt.flags.quiet {
-				if outFormat != spec.FormatJSON && env.Meta.Cached {
+			if !rt.flags.quiet && outFormat != spec.FormatJSON {
+				if env.Meta.Cached {
 					_, _ = fmt.Fprintln(rt.stderr, rt.cat.T("note.fetch_cached"))
 				}
 				emitStderrNotes(rt, env)
-				if outFormat != spec.FormatJSON && env.Page != nil && env.Page.NextOffset != nil {
+				if env.Page != nil && env.Page.NextOffset != nil {
 					shown := strconv.Itoa(textnorm.RuneCount(env.Page.Content))
 					total := strconv.Itoa(env.Page.TotalChars)
 					cont := formatFetchContinueArgs(req.Section, req.Match, env.Meta.Notes, *env.Page.NextOffset)

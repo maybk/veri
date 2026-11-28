@@ -49,7 +49,7 @@ veri doctor --live --yes
 
 | 标识 | 能力 | 免费额度 | 官方入口 |
 | --- | --- | --- | --- |
-| `deepseek` | 搜索、提取 | 无免费档（¥5 / 千次） | [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) |
+| `deepseek` | 搜索、提取、回答 | 无免费档（搜/抓 ¥5 / 千次；回答按 Token 计费） | [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) |
 | `keenable` | 搜索、提取 | 10 万次/月（免绑卡） | [Keenable Console](https://app.keenable.ai/console/api-keys) |
 | `zhihu` | 搜索 | 实名约 5,000 次/天（两池独立） | [知乎数据开放平台](https://developer.zhihu.com/profile) |
 | `exa` | 搜索、提取 | $10/月 + 新人礼 $10（免绑卡） | [Exa Dashboard](https://dashboard.exa.ai/api-keys) |
@@ -60,6 +60,11 @@ veri doctor --live --yes
 | `linkup` | 搜索、提取 | 补满至 $20/月（职业邮箱免绑卡） | [Linkup Console](https://app.linkup.so) |
 | `parallel` | 搜索、提取 | 赠金最高 $80（免绑卡）+ 绑卡 $5/月 | [Parallel Platform](https://platform.parallel.ai) |
 | `firecrawl` | 搜索、提取 | 1,000 credits/月（免绑卡，可自托管） | [Firecrawl Dashboard](https://www.firecrawl.dev/app/api-keys) |
+| `xai` | 回答 | 按量付费 | [xAI Console](https://console.x.ai) |
+| `openai` | 回答 | 按量付费 | [OpenAI Platform](https://platform.openai.com) |
+| `anthropic` | 回答 | 按量付费 | [Anthropic Console](https://console.anthropic.com) |
+
+> 能力仅标注「回答」的厂商用于按需开启的 `ask`，不参与联网检索与网页提取。
 
 #### 特殊厂商说明
 
@@ -68,6 +73,8 @@ veri doctor --live --yes
 | `zhihu` | 在知乎控制台复制 **Access Secret**，执行 `veri key set zhihu` 即可同时启用 `zhihu`（站内问答/专栏）与 `zhihu_web`（中文全网），两池配额独立 |
 | `tencent_wsa` | 需在腾讯云 WSA 控制台创建专属的 **WSA 服务 API Key**，不要填写腾讯云主账号的 `SecretId` / `SecretKey` |
 | `firecrawl` | 使用开源自托管实例无需 API Key，直接执行 `veri config set providers.firecrawl.base_url <url>` 即可启用 |
+| `openai` | 默认走 OpenAI Responses API，也可切换 `wire_api = "chat_completions"`、`auth_header` 或 `web_search_tool = "none"` 对接 Azure APIM、OpenRouter 等兼容网关 |
+| `anthropic` | 通用 Anthropic Messages 协议源；支持官方 Claude，也可配置 `base_url`、`auth_header`、`web_search_tool` 与模型名对接兼容中转 |
 | `github`（可选） | 非检索源；仅用于 `veri fetch` 提高 GitHub API 每小时限额及访问授权私有仓库，执行 `veri key set github` 配置（[GitHub Tokens](https://github.com/settings/tokens)） |
 
 <details>
@@ -75,7 +82,7 @@ veri doctor --live --yes
 
 | 标识 | 免费额度与参考价格 | 适用场景与注意 |
 | --- | --- | --- |
-| `deepseek` | 无免费档；Search 与 Fetch 均 **¥5 / 1,000 次成功请求（¥0.005/次）**，失败与空结果不计费 | 中英文主力检索与 Markdown 提取（搜 100 QPS / 抓 25 QPS） |
+| `deepseek` | 无免费档；Search 与 Fetch 均 **¥5 / 1,000 次成功请求（¥0.005/次）**，失败与空结果不计费；回答按 Token 计费 | 中英文主力检索、Markdown 提取与联网综合回答（搜 100 QPS / 抓 25 QPS） |
 | `keenable` | **10 万次/月免费免绑卡**（搜/抓各计 1 次）；超额 $4 / 1,000 次（$0.004/次） | 超大免费月额通用检索与提取；默认策略留存查询与结果 |
 | `zhihu` / `zhihu_web` | 按实名控制台配额发放（每日 00:00 重置；社区实测实名后全网与站内两池独立，各约 5,000 次/天，未实名约 10 次/天） | 配 1 把 `zhihu` 密钥同时启用两源：`zhihu`（站内问答/专栏，中文 `-F` 默认纳入、`-s zhihu.com` 优先）与 `zhihu_web`（中文全网，`auto` 优先于站内） |
 | `exa` | **$10/月免费免绑卡**（每月 1 日重置）+ 新人礼 $10；超额 `auto` 搜 $7 / 1,000 次（$0.007/次，`lite` $0.004/次、`deep` $0.012/次）、抓 $1 / 1,000 页（$0.001/页） | 英文技术文档、语义检索与 PDF/正文提取；响应直出实收账单 |
@@ -86,6 +93,9 @@ veri doctor --live --yes
 | `linkup` | **每月自动补满至 $20**（职业邮箱免绑卡，公共邮箱需绑卡解锁；约 4,000 次 `fast` 搜，失败/无结果不计费）；超额 `fast`/`standard` 搜 $5 / 1,000 次（$0.005/次，`deep` $0.05/次）、抓 $0.001–$0.01/页 | 英文检索、HTML/PDF 与按需 JS 渲染提取（默认 `fast` 防误触高价） |
 | `parallel` | **注册赠金最高 $80（免绑卡，按邮箱域名分档，企业/工作邮箱高档、公共邮箱通常较低）**，绑卡另享 **$5/月免费**；超额 `turbo`/`fast` 搜与 Extract 均 $1 / 1,000 次（$0.001/次），`basic`/`advanced` $5 / 1,000 次（$0.005/次） | 英文与通用检索、域名/路径前缀过滤及 JS/PDF 提取；标准条款允许去标识化用于模型训练 |
 | `firecrawl` | **1,000 credits/月免费免绑卡**（1,000 页抓或 500 次搜，PDF 按页扣点）；支持开源免费自托管 | 高难反爬、动态渲染与自托管提取主力（`proxy=auto` 不加价） |
+| `xai` | 按 Token 与联网调用按量计费（响应直出实收账单） | 联网综合回答，支持网页与 X 检索、原生域名/账号/日期过滤及兼容中转 |
+| `openai` | 按 Token 与联网搜索按量计费（以官方或中转控制台为准） | 联网综合回答，默认 Responses API（支持域名白/黑名单），可切 Chat Completions 对接兼容网关 |
+| `anthropic` | 按 Token 与联网搜索按量计费（以官方或中转控制台为准） | 联网综合回答，官方支持域名与路径前缀过滤，也可对接 Anthropic 兼容中转 |
 | `github`（可选） | 公开接口免令牌免费；配置 Token 提高每小时限额并可访问授权私有仓库 | 结构化读取仓库、源码行范围、Issue、PR、Discussion、Commit 与 Release |
 
 > 以上免费额度与参考价格核实于 2026-11，上游资费、活动配额与适用条件随时可能调整，请以各官方控制台与定价页为准；`veri` 源码不内置刊例单价，仅在上游返回账单或用户配置 `price_*` 时估算成本。
@@ -108,6 +118,9 @@ veri key set deepseek -a
 printf '%s' "$EXA_API_KEY" | veri key set exa
 veri key import .env
 veri key import --from-config
+
+# 保存供 custom_headers 引用的自定义加密凭据（如网关 Token）
+veri key set vault:cf_aig_token
 
 # 移除已保存密钥，或临时禁用单个已配置的源
 veri key unset deepseek
@@ -141,10 +154,10 @@ veri search "sqlite wal checkpoint" -d content -n 3
 veri search "rust async traits" -p exa
 veri search "rust async traits" -p exa,tavily
 
-# 传递厂商扩展参数（-o key=value，可多次指定；完整键名见 providers.md）
-veri search "go 并发" -p zhihu -o zhihu.sort=VoteUpCount:desc
+# 传递厂商扩展参数（-o key=value，可多次指定；仅属单一源时自动路由，无需另传 -p）
+veri search "go 并发" -o zhihu.sort=VoteUpCount:desc
 
-# 多源并发融合去重（不传 -p 时按当前查询分链使用融合池或前 3 个已启用源）
+# 多源并发融合去重（不传 -p 时自动按中英文选取最多 3 个已启用源）
 veri search "raft leader lease" -F
 veri search "raft leader lease" -F -p deepseek,exa,parallel,brave
 
@@ -188,11 +201,37 @@ veri cache info
 veri cache clear
 ```
 
+### 联网问答（ask）
+
+联网问答默认关闭，按需开启后使用：
+
+```bash
+# 启用联网问答（同时开启 CLI 与 MCP；也可单独设置 ask.cli.enabled / ask.mcp.enabled）
+veri config set ask.enabled true
+
+# 快速联网问答（按语种自动路由并附带编号来源链接）
+veri ask "Go 1.27 有哪些核心新特性？"
+
+# 深度思考与多轮检索（耗时与 Token 用量更高；传入单一源专属 -o 时自动路由，可省略 -p）
+veri ask --depth deep "比较 MCP 与 A2A 协议设计差异"
+veri ask --depth deep -o deepseek.effort=max "分析 Go 1.27 内存分配优化"
+
+# 域名与时间过滤（原生支持直接透传；不支持时自动转为提示词约束并核查引用）
+veri ask -s go.dev -t 30d --json "Go 近期安全修复"
+veri ask --strict -s go.dev "仅使用原生支持域名过滤的回答源"
+
+# 按扩展参数自动路由至对应源（如通过 xAI 检索指定 X 账号动态，自动收窄为 x 渠道并原生过滤日期）
+veri ask -o xai.handles=golang -t 30d "Recent @golang posts"
+
+# 将已引用 URL 管道交给 veri fetch 读取原文核实
+veri ask -q --format urls "Go 1.27 新特性" | veri fetch -
+```
+
 ## 接入 AI Agent
 
 ### MCP 服务端
 
-`veri mcp` 提供标准 stdio MCP 服务，暴露 `web_search` 与 `web_fetch` 两个工具并自带进程内短时缓存。
+`veri mcp` 提供标准 stdio MCP 服务，默认暴露 `web_search` 与 `web_fetch` 工具并自带进程内短时缓存；如需开启 `web_ask`，配置至少一个回答源密钥并执行 `veri config set ask.enabled true`（或仅开 MCP：`veri config set ask.mcp.enabled true`）后重启客户端即可。
 
 执行以下命令导出配置片段并粘贴到支持 MCP 的客户端配置中：
 
@@ -274,10 +313,10 @@ mise upgrade npm:@maybk/veri        # mise（或 mise upgrade github:maybk/veri�
 - **单源报错、超时或触发限流**：运行 `veri doctor --live --yes` 定位具体源的鉴权或连通性问题；配置 2 个及以上检索源后，`veri` 会在故障时自动切换至下一可用源。
 - **动态渲染页面（SPA / JS）或反爬页面抓取不全**：纯本地提取不运行浏览器脚本；配置支持动态渲染与抗反爬的云端提取源（`firecrawl`、`parallel`、`linkup`、`tavily`、`tinyfish`）后，默认策略会自动优先使用云端提取并在遇拦截页时自动升档。
 - **代理与透明代理（TUN）环境**：自动遵循 `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`，也可在 `config.toml` 的 `network.proxy` 显式配置；默认兼容常见透明代理与双栈 TUN Fake-IP，可用 `veri doctor` 检查或通过 `network.fake_ip_cidrs` 固定网段。
-- **标准退出码（便于脚本判断）**：`0` 成功 · `1` 内部错误或诊断未通过 · `2` 参数或配置错误 · `3` 密钥缺失/失效或配额不足 · `4` 限流/超时等临时故障 · `5` 目标不存在或被安全策略拦截 · `130` 用户中断。
+- **标准退出码（便于脚本判断）**：`0` 成功 · `1` 内部错误或诊断未通过 · `2` 参数或配置错误 · `3` 密钥缺失/失效、功能未开启或配额不足 · `4` 限流/超时等临时故障 · `5` 目标不存在或被安全策略拦截 · `130` 用户中断。
 
 ## 进一步阅读
 
-- [配置说明](./configuration.md)：自定义检索/提取路由链、语种分链与双融合池、代理、TOML 全量字段与安全机制。
+- [配置说明](./configuration.md)：自定义路由链、`ask` 开关、缓存、代理、完整配置项与安全机制。
 - [检索与提取源说明](./providers.md)：适配器技术能力矩阵、4 种提取策略与 `-o key=value` 厂商扩展参数。
 - [项目架构与目录结构](../dev/architecture.md)：整体架构与模块边界说明。

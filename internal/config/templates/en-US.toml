@@ -30,6 +30,21 @@
 # respect_robots = false
 # user_agent = "browser"                  # browser | veri | custom string
 
+# [ask]
+# enabled = false                         # master ask switch (off by default; true enables both CLI and MCP)
+# providers = ["deepseek", "xai", "openai", "anthropic"] # ask chain (Chinese-first failover)
+# providers_global = ["xai", "openai", "anthropic", "deepseek"] # non-Chinese ask chain (set [] to disable)
+# depth = "quick"                         # quick | deep
+# timeout = "120s"                        # overall timeout for quick depth
+# deep_timeout = "300s"                   # overall timeout for deep depth
+# strict_filters = false                  # true routes only to answerers with native filter support
+
+# [ask.cli]
+## enabled = true                         # optional override: toggle CLI `veri ask` only (inherits ask.enabled if unset)
+
+# [ask.mcp]
+## enabled = true                         # optional override: toggle MCP `web_ask` only (inherits ask.enabled if unset)
+
 # [cache]
 # enabled = true                          # master cache switch (false disables CLI and MCP)
 # dir = ""                                # disk cache directory (empty uses ~/.cache/veri)
@@ -54,6 +69,7 @@
 # fetch_max_chars = 30000
 # content_max_chars = 3000                # per-result content cap
 # max_count = 20
+# ask_max_chars = 12000                   # max answer chars returned by web_ask
 
 # [network]
 # proxy = ""                                           # empty respects HTTPS_PROXY / HTTP_PROXY / NO_PROXY
@@ -68,6 +84,9 @@
 # timeout = "10s"
 # fetch_timeout = "10s"
 # concurrency = 4
+# ask_concurrency = 2                     # isolated concurrency cap for ask (separate from search/fetch)
+## ask_model = "deepseek-flash"           # optional: override answer model (empty follows built-in default)
+# deep_effort = "high"                    # reasoning effort for deep depth: low | high | max
 # weight = 1.0                            # fusion ranking weight
 ## price_search = "CNY:0.005"             # optional reference unit price for cost estimation
 ## price_fetch = "CNY:0.005"
@@ -130,6 +149,46 @@
 # max_pdf_pages = 20                      # max PDF pages parsed per fetch
 # fetch_timeout = "45s"
 # concurrency = 2
+
+# [providers.xai]
+# api_key = "env:XAI_API_KEY"             # xAI Responses API (web_search / x_search synthesized answers; supports relays)
+# base_url = "https://api.x.ai/v1"
+# sources = ["web", "x"]                  # web | x (both enabled by default; narrows to web on -s, to x on xai.handles; overridable via -o xai.sources)
+# ask_concurrency = 2
+## quick_model = "grok-4.3"               # optional: override quick model (empty follows built-in default)
+## deep_model = "grok-4.7"                # optional: override deep model (empty follows built-in default)
+## [providers.xai.custom_headers]         # only needed for gateways/relays requiring extra headers (supports vault:<name>, env:VAR, or plaintext)
+## X-Title = "veri"
+## cf-aig-authorization = "vault:cf_aig_token"
+
+# [providers.openai]
+# enabled = true                          # OpenAI web answer provider (official & compatible relays)
+# api_key = "env:OPENAI_API_KEY"
+# base_url = "https://api.openai.com/v1"  # compatible relay example: https://openrouter.ai/api/v1
+# wire_api = "responses"                  # responses (default, recommended) | chat_completions
+# auth_header = "authorization"           # authorization (default Bearer) | api-key (Azure APIM) | x-api-key
+# web_search_tool = "web_search"          # responses: web_search | web_search_preview | none; set none on chat_completions to omit web_search_options
+# deep_effort = "high"                    # responses + deep only: none (off) | low | medium | high
+# ask_concurrency = 2
+## quick_model = "gpt-6-luna"             # optional: override quick model (empty follows protocol default)
+## deep_model = "gpt-6.2-sol"             # optional: override deep model (chat_completions defaults to gpt-5-search-api)
+## [providers.openai.custom_headers]      # only needed for gateways/relays requiring extra headers (save secrets via `veri key set vault:<name>`)
+## HTTP-Referer = "https://example.com"
+## cf-aig-authorization = "vault:cf_aig_token"
+
+# [providers.anthropic]
+# enabled = true                          # Anthropic web answer provider (official Claude & compatible relays)
+# api_key = "env:ANTHROPIC_API_KEY"
+# base_url = "https://api.anthropic.com/v1" # compatible relay example: https://api.deepseek.com/anthropic/v1
+# auth_header = "x-api-key"               # x-api-key (standard default) | authorization (Bearer-only gateways)
+# web_search_tool = "web_search_20250305" # override for custom endpoints (e.g. "deepseek_web_search" for DeepSeek)
+# ask_concurrency = 2
+## quick_model = "claude-haiku-5-5"       # override to match your endpoint's model ID (e.g. "deepseek-flash")
+## deep_model = "claude-sonnet-5-5"
+## max_uses = 0                           # 0 = depth default (quick=3, deep=10; applied only to standard web_search_* tools)
+## deep_thinking_budget = 4096
+## [providers.anthropic.custom_headers]   # only needed for gateways/relays requiring extra headers (save secrets via `veri key set vault:<name>`)
+## cf-aig-authorization = "vault:cf_aig_token"
 
 # [providers.github]
 # enabled = true

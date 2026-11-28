@@ -5,7 +5,8 @@
 ## 目录结构
 
 - `types.go`：时长与防溢出可读字节单位解析器。
-- `config.go`：配置结构体定义（含统一 `[cache]` / `[cache.cli]` / `[cache.mcp]` 继承策略）、基于 `toml` 标签的凭据/权重访问与自动脱敏快照构造。
+- `config.go`：顶层与核心功能域配置结构体（含 `[ask]`、`[mcp]` 与 `[cache]` 继承策略）及全树自动脱敏快照构造。
+- `providers.go`：各内置 Provider 配置结构体与基于 `toml` 标签的凭据/权重反射访问。
 - `defaults.go`：内置默认配置树。
 - `load.go`：三端配置、凭据（`VERI_SECRETS_DIR`）与缓存目录解析、未知 TOML 键拦截、环境变量合并与文件权限审计。
 - `keys.go`：配置键 Schema 反射索引、查找与拼写建议。
@@ -15,7 +16,8 @@
 - `toml_scan.go`：TOML 换行/BOM 归一化、表头解析、键值赋值与多行字符串词法扫描。
 - `dotenv.go`：`.env` 文件与标准输入批量加密导入及 dotenv 语法解析。
 - `import.go`：`config.toml` 明文密钥加密迁入、清理预演与结果模型。
-- `credentials.go`：环境变量、加密凭据库与配置文件的优先级合并及多密钥脱敏。
+- `credentials.go`：环境变量、加密凭据库（含 `vault:<name>` 命名单值条目）与配置文件的优先级合并及多密钥脱敏。
+- `headers.go`：各 Provider 自定义请求头（`custom_headers`）的 `vault:` / `env:` / 明文三模式反射解析、分级敏感脱敏、缺失引用收集与保留头/重复头校验。
 - `validate.go`：枚举、数值边界、代理协议、网段与自定义单价语法校验。
 - `template.go`：内嵌双语配置模板加载与 `veri config init` 原子写入。
 - `templates/`：简体中文与英文的 `config.toml` 全注释参考模板。

@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
+	"veri/internal/config"
 	"veri/internal/core"
 	"veri/internal/httpx"
 	"veri/internal/spec"
@@ -41,42 +42,49 @@ type LiveCheckResult struct {
 
 // DoctorReport 汇总 veri doctor 的全部结构化检查结果。
 type DoctorReport struct {
-	Version             string            `json:"version"`
-	GoVersion           string            `json:"go_version"`
-	OS                  string            `json:"os"`
-	Arch                string            `json:"arch"`
-	UILocale            string            `json:"ui_locale"`
-	UILocaleSource      string            `json:"ui_locale_source"`
-	ConfigPath          string            `json:"config_path"`
-	ConfigExists        bool              `json:"config_exists"`
-	ConfigMode          string            `json:"config_mode,omitempty"`
-	SecretsPath         string            `json:"secrets_path"`
-	SecretsExists       bool              `json:"secrets_exists"`
-	PermWarning         bool              `json:"perm_warning"`
-	VaultPermWarning    bool              `json:"vault_perm_warning"`
-	PlaintextProviders  []string          `json:"plaintext_providers,omitempty"`
-	AllowPrivate        bool              `json:"allow_private"`
-	FakeIPAuto          bool              `json:"fake_ip_auto"`
-	ProbeHost           string            `json:"probe_host"`
-	ProbeIP             string            `json:"probe_ip,omitempty"`
-	FakeIPDetected      bool              `json:"fake_ip_detected"`
-	DetectedFakeIPCIDRs []string          `json:"detected_fake_ip_cidrs,omitempty"`
-	FakeIPBlocked       bool              `json:"fake_ip_blocked,omitempty"`
-	SuggestedFakeIPCIDR string            `json:"suggested_fake_ip_cidr,omitempty"`
-	DNSError            string            `json:"dns_error,omitempty"`
-	EnabledSearcher     int               `json:"enabled_searchers"`
-	EnabledFetcher      int               `json:"enabled_fetchers"`
-	SearchStrategy      string            `json:"search_strategy,omitempty"`
-	SearchChain         []string          `json:"search_chain"`
-	SearchChainGlobal   []string          `json:"search_chain_global,omitempty"`
-	FusionChain         []string          `json:"fusion_chain,omitempty"`
-	FusionChainGlobal   []string          `json:"fusion_chain_global,omitempty"`
-	FetchStrategy       string            `json:"fetch_strategy,omitempty"`
-	FetchChain          []string          `json:"fetch_chain"`
-	FetchChainGlobal    []string          `json:"fetch_chain_global,omitempty"`
-	Providers           []ProviderStatus  `json:"providers"`
-	LiveChecks          []LiveCheckResult `json:"live_checks,omitempty"`
-	Issues              int               `json:"issues"`
+	Version             string                  `json:"version"`
+	GoVersion           string                  `json:"go_version"`
+	OS                  string                  `json:"os"`
+	Arch                string                  `json:"arch"`
+	UILocale            string                  `json:"ui_locale"`
+	UILocaleSource      string                  `json:"ui_locale_source"`
+	ConfigPath          string                  `json:"config_path"`
+	ConfigExists        bool                    `json:"config_exists"`
+	ConfigMode          string                  `json:"config_mode,omitempty"`
+	SecretsPath         string                  `json:"secrets_path"`
+	SecretsExists       bool                    `json:"secrets_exists"`
+	PermWarning         bool                    `json:"perm_warning"`
+	VaultPermWarning    bool                    `json:"vault_perm_warning"`
+	PlaintextProviders  []string                `json:"plaintext_providers,omitempty"`
+	PlaintextHeaderKeys []string                `json:"plaintext_header_keys,omitempty"`
+	MissingHeaderRefs   []config.HeaderRefIssue `json:"missing_header_refs,omitempty"`
+	AllowPrivate        bool                    `json:"allow_private"`
+	FakeIPAuto          bool                    `json:"fake_ip_auto"`
+	ProbeHost           string                  `json:"probe_host"`
+	ProbeIP             string                  `json:"probe_ip,omitempty"`
+	FakeIPDetected      bool                    `json:"fake_ip_detected"`
+	DetectedFakeIPCIDRs []string                `json:"detected_fake_ip_cidrs,omitempty"`
+	FakeIPBlocked       bool                    `json:"fake_ip_blocked,omitempty"`
+	SuggestedFakeIPCIDR string                  `json:"suggested_fake_ip_cidr,omitempty"`
+	DNSError            string                  `json:"dns_error,omitempty"`
+	EnabledSearcher     int                     `json:"enabled_searchers"`
+	EnabledFetcher      int                     `json:"enabled_fetchers"`
+	EnabledAnswerer     int                     `json:"enabled_answerers"`
+	AskCLIEnabled       bool                    `json:"ask_cli_enabled"`
+	AskMCPEnabled       bool                    `json:"ask_mcp_enabled"`
+	SearchStrategy      string                  `json:"search_strategy,omitempty"`
+	SearchChain         []string                `json:"search_chain"`
+	SearchChainGlobal   []string                `json:"search_chain_global,omitempty"`
+	FusionChain         []string                `json:"fusion_chain,omitempty"`
+	FusionChainGlobal   []string                `json:"fusion_chain_global,omitempty"`
+	FetchStrategy       string                  `json:"fetch_strategy,omitempty"`
+	FetchChain          []string                `json:"fetch_chain"`
+	FetchChainGlobal    []string                `json:"fetch_chain_global,omitempty"`
+	AskChain            []string                `json:"ask_chain"`
+	AskChainGlobal      []string                `json:"ask_chain_global,omitempty"`
+	Providers           []ProviderStatus        `json:"providers"`
+	LiveChecks          []LiveCheckResult       `json:"live_checks,omitempty"`
+	Issues              int                     `json:"issues"`
 }
 
 // RunDoctor 执行配置、凭据路径、权限、透明代理 Fake-IP 环境及可选并发真实请求联调检查。
@@ -84,40 +92,52 @@ func (a *App) RunDoctor(ctx context.Context, uiLocale, uiSource string, live boo
 	statuses := a.ProviderStatuses()
 	enabledSearchers := a.EnabledSearchers()
 	enabledFetchers := a.EnabledFetchers()
+	enabledAnswerers := a.EnabledAnswerers()
+	activeAskChain := a.cliRouter.ActiveAskChain()
 	if enabledSearchers == nil {
 		enabledSearchers = []string{}
 	}
 	if enabledFetchers == nil {
 		enabledFetchers = []string{}
 	}
+	if activeAskChain == nil {
+		activeAskChain = []string{}
+	}
 	rep := DoctorReport{
-		Version:            a.version,
-		GoVersion:          runtime.Version(),
-		OS:                 runtime.GOOS,
-		Arch:               runtime.GOARCH,
-		UILocale:           uiLocale,
-		UILocaleSource:     uiSource,
-		ConfigPath:         a.loaded.Path,
-		ConfigExists:       a.loaded.FileExists,
-		SecretsPath:        a.loaded.SecretsPath,
-		SecretsExists:      a.loaded.SecretsExists,
-		PermWarning:        a.loaded.PermWarning,
-		VaultPermWarning:   a.loaded.VaultPermWarning,
-		PlaintextProviders: slices.Clone(a.loaded.PlaintextProviders),
-		AllowPrivate:       a.loaded.Config.Network.AllowPrivate,
-		FakeIPAuto:         a.loaded.Config.Network.FakeIPAuto,
-		ProbeHost:          selectProbeHost(statuses),
-		EnabledSearcher:    len(enabledSearchers),
-		EnabledFetcher:     len(enabledFetchers),
-		SearchStrategy:     string(a.cliRouter.DefaultSearchStrategy()),
-		SearchChain:        enabledSearchers,
-		SearchChainGlobal:  a.cliRouter.ActiveSearchChainGlobal(),
-		FusionChain:        a.cliRouter.ActiveFusionChain(),
-		FusionChainGlobal:  a.cliRouter.ActiveFusionChainGlobal(),
-		FetchStrategy:      string(a.cliRouter.FetchStrategy()),
-		FetchChain:         enabledFetchers,
-		FetchChainGlobal:   a.cliRouter.ActiveFetchChainGlobal(),
-		Providers:          statuses,
+		Version:             a.version,
+		GoVersion:           runtime.Version(),
+		OS:                  runtime.GOOS,
+		Arch:                runtime.GOARCH,
+		UILocale:            uiLocale,
+		UILocaleSource:      uiSource,
+		ConfigPath:          a.loaded.Path,
+		ConfigExists:        a.loaded.FileExists,
+		SecretsPath:         a.loaded.SecretsPath,
+		SecretsExists:       a.loaded.SecretsExists,
+		PermWarning:         a.loaded.PermWarning,
+		VaultPermWarning:    a.loaded.VaultPermWarning,
+		PlaintextProviders:  slices.Clone(a.loaded.PlaintextProviders),
+		PlaintextHeaderKeys: slices.Clone(a.loaded.PlaintextHeaderKeys),
+		MissingHeaderRefs:   slices.Clone(a.loaded.MissingHeaderRefs),
+		AllowPrivate:        a.loaded.Config.Network.AllowPrivate,
+		FakeIPAuto:          a.loaded.Config.Network.FakeIPAuto,
+		ProbeHost:           selectProbeHost(statuses),
+		EnabledSearcher:     len(enabledSearchers),
+		EnabledFetcher:      len(enabledFetchers),
+		EnabledAnswerer:     len(enabledAnswerers),
+		AskCLIEnabled:       a.loaded.Config.Ask.EffectiveCLI(),
+		AskMCPEnabled:       a.loaded.Config.Ask.EffectiveMCP(),
+		SearchStrategy:      string(a.cliRouter.DefaultSearchStrategy()),
+		SearchChain:         enabledSearchers,
+		SearchChainGlobal:   a.cliRouter.ActiveSearchChainGlobal(),
+		FusionChain:         a.cliRouter.ActiveFusionChain(),
+		FusionChainGlobal:   a.cliRouter.ActiveFusionChainGlobal(),
+		FetchStrategy:       string(a.cliRouter.FetchStrategy()),
+		FetchChain:          enabledFetchers,
+		FetchChainGlobal:    a.cliRouter.ActiveFetchChainGlobal(),
+		AskChain:            activeAskChain,
+		AskChainGlobal:      a.cliRouter.ActiveAskChainGlobal(),
+		Providers:           statuses,
 	}
 	if a.loaded.FileExists && runtime.GOOS != "windows" {
 		rep.ConfigMode = fmt.Sprintf("%04o", a.loaded.FileMode.Perm())
@@ -128,6 +148,7 @@ func (a *App) RunDoctor(ctx context.Context, uiLocale, uiSource string, live boo
 	if rep.VaultPermWarning {
 		rep.Issues++
 	}
+	rep.Issues += len(rep.MissingHeaderRefs)
 	if rep.AllowPrivate {
 		rep.Issues++
 	}

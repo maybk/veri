@@ -97,16 +97,17 @@ func IsSSRFBlockedHint(hintKey string) bool {
 // Error 是 veri 内部与边界层统一传递的结构化错误类型。
 // Message 与 Hint 固定使用英文，供机器协议、MCP 与日志消费；CLI 人类终端由 i18n 按 Code、MsgKey、HintKey 与 Params 渲染。
 type Error struct {
-	Code      Code
-	Provider  string
-	Message   string
-	MsgKey    string
-	Hint      string
-	HintKey   string
-	Retryable bool
-	Status    int
-	Cause     error
-	Params    map[string]string
+	Code       Code
+	Provider   string
+	Message    string
+	MsgKey     string
+	Hint       string
+	HintKey    string
+	Retryable  bool
+	NoFallback bool
+	Status     int
+	Cause      error
+	Params     map[string]string
 }
 
 // NewError 创建一个新的结构化 Error，并根据 Code 初始化默认 Retryable。
@@ -194,6 +195,12 @@ func (e *Error) WithRetryable(retryable bool) *Error {
 	return e
 }
 
+// WithNoFallback 禁止路由层在 auto 链中对该错误静默回退至其他 Provider（适用于用户显式传错厂商扩展参数）。
+func (e *Error) WithNoFallback() *Error {
+	e.NoFallback = true
+	return e
+}
+
 // WithParam 添加本地化模板插值参数。
 func (e *Error) WithParam(key, value string) *Error {
 	if e.Params == nil {
@@ -213,7 +220,7 @@ func (c Code) DefaultHint() string {
 	case CodeAuthFailed:
 		return "Verify your API key; update via `veri key set <provider>` or inspect sources with `veri key list`."
 	case CodeNotEnabled:
-		return "Enable the search service or plugin in the provider console and run `veri doctor`."
+		return "Check the feature switch or enable the service in the provider console, then run `veri doctor`."
 	case CodeInsufficientBalance:
 		return "Top up your account balance or switch to another provider."
 	case CodeRateLimited:
@@ -271,6 +278,9 @@ func ShouldFallback(err error) bool {
 		return false
 	}
 	se := AsError(err)
+	if se.NoFallback {
+		return false
+	}
 	switch se.Code {
 	case CodeRateLimited,
 		CodeUpstreamTimeout,

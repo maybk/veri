@@ -2,7 +2,6 @@ package router
 
 import (
 	"context"
-	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -48,8 +47,7 @@ func (r *Router) Fetch(ctx context.Context, rawReq *core.FetchRequest) (*core.En
 		name := canonicalProviderKey(req.Providers[0])
 		f, ok := r.fetchers[name]
 		if !ok {
-			se := core.NewError(core.CodeNoProvider, fmt.Sprintf("fetcher %q is not enabled or has no configured API key", name)).
-				WithHint("Verify extractor name or save its API key via `veri key set <provider>`.")
+			se := requestedProviderUnavailableError("fetch", name)
 			return buildFetchErrorEnvelope(req.URL, string(core.StrategySingle), nil, false, nil, start, se), se
 		}
 		seq := []core.Fetcher{f}
@@ -63,12 +61,12 @@ func (r *Router) Fetch(ctx context.Context, rawReq *core.FetchRequest) (*core.En
 
 	sequence, initNotes := r.buildFetchSequence(parsedURL, req.Strategy, req.Providers)
 	if len(sequence) == 0 {
-		msg := fmt.Sprintf("no fetcher available for strategy %q", req.Strategy)
+		var se *core.Error
 		if len(req.Providers) > 0 {
-			msg = fmt.Sprintf("requested fetcher(s) %s are not enabled or have no configured API key", strings.Join(req.Providers, ", "))
+			se = requestedProvidersUnavailableError("fetch", req.Providers)
+		} else {
+			se = noFetchProviderError(req.Strategy)
 		}
-		se := core.NewError(core.CodeNoProvider, msg).
-			WithHint("Run `veri key set <provider>` for a cloud extractor, or set `providers.local.enabled = true` in config.toml.")
 		return buildFetchErrorEnvelope(req.URL, string(req.Strategy), nil, false, nil, start, se), se
 	}
 	r.logFetchRoute(string(req.Strategy), parsedURL, sequence)
@@ -146,6 +144,10 @@ func (r *Router) normalizeFetchRequest(rawReq *core.FetchRequest) (core.FetchReq
 	if req.MaxChars < 0 {
 		return core.FetchRequest{}, nil, core.NewError(core.CodeInvalidArgument, "max_chars must be >= 0").
 			WithMsgKey("err.invalid_max_chars")
+	}
+	if req.Timeout < 0 {
+		return core.FetchRequest{}, nil, core.NewError(core.CodeInvalidArgument, "timeout must be >= 0").
+			WithMsgKey("err.invalid_timeout")
 	}
 
 	req.Providers = cleanProviderKeys(req.Providers)

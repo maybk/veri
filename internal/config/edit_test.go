@@ -471,9 +471,9 @@ func TestBilingualCommentedTemplatesZeroDrift(t *testing.T) {
 		if err != nil {
 			t.Fatalf("generated %s template failed strict LoadWithEnv: %v", loc, err)
 		}
-		if len(tplLoaded.DefinedKeys) != 0 || tplLoaded.SearchProvidersExplicit || tplLoaded.FetchProvidersExplicit {
-			t.Fatalf("%s template must define 0 active keys, got defined=%v searchExp=%v fetchExp=%v",
-				loc, tplLoaded.DefinedKeys, tplLoaded.SearchProvidersExplicit, tplLoaded.FetchProvidersExplicit)
+		if len(tplLoaded.DefinedKeys) != 0 || tplLoaded.SearchProvidersExplicit || tplLoaded.FetchProvidersExplicit || tplLoaded.AskProvidersExplicit {
+			t.Fatalf("%s template must define 0 active keys, got defined=%v searchExp=%v fetchExp=%v askExp=%v",
+				loc, tplLoaded.DefinedKeys, tplLoaded.SearchProvidersExplicit, tplLoaded.FetchProvidersExplicit, tplLoaded.AskProvidersExplicit)
 		}
 		if !reflect.DeepEqual(tplLoaded.Config, Default()) {
 			t.Fatalf("%s template drifted from Default() config", loc)
@@ -520,7 +520,7 @@ func uncommentTemplateDefaults(raw string) string {
 				b.WriteString(rest + "\n")
 				continue
 			}
-			if eq := strings.IndexByte(trimmed, '='); eq > 0 && isBareTOMLKey(strings.TrimSpace(trimmed[:eq])) {
+			if eq := strings.IndexByte(trimmed, '='); eq > 0 && isASCIIIdentifier(strings.TrimSpace(trimmed[:eq])) {
 				b.WriteString(rest + "\n")
 			}
 		}

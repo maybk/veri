@@ -189,6 +189,8 @@ func keyEnumValues(fullKey string, vt ValueType) []string {
 		return []string{string(core.FetchAPIFirst), string(core.FetchSmartLocal), string(core.FetchLocalOnly), string(core.FetchAPIOnly)}
 	case "fetch.user_agent":
 		return []string{"browser", "veri"}
+	case "ask.depth":
+		return []string{string(core.AskDepthQuick), string(core.AskDepthDeep)}
 	default:
 		return nil
 	}

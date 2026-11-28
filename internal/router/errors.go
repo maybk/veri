@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"veri/internal/core"
+	"veri/internal/spec"
 )
 
 // summarizeChainFailure 汇总多源链式失败报告，按错误码确定性优先级选取主错误码，避免链尾瞬态超时掩盖前序明确的目标或凭据错误。
@@ -54,4 +55,58 @@ func noMatchedProviderError(strict bool) *core.Error {
 	return core.NewError(core.CodeNoProvider, "no enabled search provider supports the requested query constraints").
 		WithHint("Shorten the query, relax site filters, or enable another general search provider.").
 		WithHintKey("hint.provider_capability_mismatch")
+}
+
+func noSearchProviderError() *core.Error {
+	return core.NewError(core.CodeNoProvider, "no search provider is enabled").
+		WithHint("Configure a search provider via `veri key set <provider>` (e.g. deepseek, keenable, exa), or set its API key environment variable.").
+		WithI18n("err.no_search_provider", "hint.no_search_provider")
+}
+
+func noAnswerProviderError() *core.Error {
+	return core.NewError(core.CodeNoProvider, "no answer provider is enabled").
+		WithHint("Configure an answer provider via `veri key set <provider>` (e.g. deepseek, xai, openai, anthropic), or set its API key environment variable.").
+		WithI18n("err.no_answer_provider", "hint.no_answer_provider")
+}
+
+func noFetchProviderError(strategy core.FetchStrategy) *core.Error {
+	return core.NewError(core.CodeNoProvider, fmt.Sprintf("no fetcher available for strategy %q", strategy)).
+		WithHint("Run `veri key set <provider>` for a cloud extractor, or use a local-capable strategy with `providers.local.enabled = true`.").
+		WithI18n("err.no_fetch_provider", "hint.no_fetch_provider").
+		WithParam("strategy", string(strategy))
+}
+
+func credentialTargetFor(provider string) string {
+	if info, ok := spec.LookupProvider(provider); ok {
+		if owner := info.CredentialOwner(); owner != "" {
+			return owner
+		}
+	}
+	return provider
+}
+
+func requestedProviderUnavailableError(roleLabel, name string) *core.Error {
+	canon := canonicalProviderKey(name)
+	if roleLabel == "fetch" && canon == spec.ProviderLocal {
+		return core.NewError(core.CodeNoProvider, `local extractor "local" is disabled in config`).
+			WithHint("Set `providers.local.enabled = true` in config.toml, or choose an enabled cloud extractor.").
+			WithI18n("err.requested_local_disabled", "hint.requested_local_disabled")
+	}
+	cred := credentialTargetFor(canon)
+	return core.NewError(core.CodeNoProvider, fmt.Sprintf("%s provider %q is not enabled or has no configured API key", roleLabel, canon)).
+		WithHint(fmt.Sprintf("Verify provider status or save its API key via `veri key set %s`.", cred)).
+		WithI18n("err.requested_provider_unavailable", "hint.requested_provider_unavailable").
+		WithParam("provider", canon).
+		WithParam("cred", cred)
+}
+
+func requestedProvidersUnavailableError(roleLabel string, names []string) *core.Error {
+	if len(names) == 1 {
+		return requestedProviderUnavailableError(roleLabel, names[0])
+	}
+	joined := strings.Join(names, ", ")
+	return core.NewError(core.CodeNoProvider, fmt.Sprintf("requested %s provider(s) %s are not enabled or have no configured API key", roleLabel, joined)).
+		WithHint("Run `veri providers` to inspect status, or save an API key via `veri key set <provider>`.").
+		WithI18n("err.requested_providers_unavailable", "hint.requested_providers_unavailable").
+		WithParam("providers", joined)
 }

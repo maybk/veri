@@ -22,7 +22,7 @@ func (r *Router) Search(ctx context.Context, rawReq *core.SearchRequest) (*core.
 		return buildSearchErrorEnvelope(rawQuery(rawReq), string(r.opts.DefaultStrategy), nil, false, nil, start, se), se
 	}
 
-	chain, strategy, chainErr := r.selectSearchChain(&req)
+	chain, strategy, routeNotes, chainErr := r.selectSearchChain(&req)
 	if chainErr != nil {
 		se := core.AsError(chainErr)
 		return buildSearchErrorEnvelope(req.Query, string(strategy), nil, false, nil, start, se), se
@@ -41,14 +41,19 @@ func (r *Router) Search(ctx context.Context, rawReq *core.SearchRequest) (*core.
 	overallCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	var env *core.Envelope
 	switch strategy {
 	case core.StrategyFusion:
-		return r.searchFusion(overallCtx, &req, chain, start)
+		env, err = r.searchFusion(overallCtx, &req, chain, start)
 	case core.StrategySingle:
-		return r.searchChain(overallCtx, &req, chain, core.StrategySingle, start)
+		env, err = r.searchChain(overallCtx, &req, chain, core.StrategySingle, start)
 	default:
-		return r.searchChain(overallCtx, &req, chain, core.StrategyAuto, start)
+		env, err = r.searchChain(overallCtx, &req, chain, core.StrategyAuto, start)
 	}
+	if env != nil && len(routeNotes) > 0 {
+		env.Meta.Notes = append(slices.Clone(routeNotes), env.Meta.Notes...)
+	}
+	return env, err
 }
 
 // ValidateSearchRequest 校验并归一化检索请求（不执行上游调用，供应用层查缓存前复核参数合法性）。
@@ -100,6 +105,10 @@ func (r *Router) normalizeSearchRequest(rawReq *core.SearchRequest) (core.Search
 		return core.SearchRequest{}, core.NewError(core.CodeInvalidArgument, "max_chars must be >= 0").
 			WithMsgKey("err.invalid_max_chars")
 	}
+	if req.Timeout < 0 {
+		return core.SearchRequest{}, core.NewError(core.CodeInvalidArgument, "timeout must be >= 0").
+			WithMsgKey("err.invalid_timeout")
+	}
 	if req.MaxChars == 0 {
 		req.MaxChars = r.opts.SearchMaxChars
 	}
@@ -114,8 +123,8 @@ func (r *Router) normalizeSearchRequest(rawReq *core.SearchRequest) (core.Search
 	return req, nil
 }
 
-// selectSearchChain 选择生效检索链与最终路由策略（含非中文 providers_global 与 fusion_providers_global 分池）。
-func (r *Router) selectSearchChain(req *core.SearchRequest) ([]core.Searcher, core.Strategy, error) {
+// selectSearchChain 选择生效检索链与最终路由策略（含非中文 providers_global、fusion_providers_global 分池与单厂商 -o 自动定向）。
+func (r *Router) selectSearchChain(req *core.SearchRequest) ([]core.Searcher, core.Strategy, []string, error) {
 	strategy := req.Strategy
 	if len(req.Providers) == 1 {
 		strategy = core.StrategySingle
@@ -123,12 +132,33 @@ func (r *Router) selectSearchChain(req *core.SearchRequest) ([]core.Searcher, co
 
 	explicit := len(req.Providers) > 0
 	var chain []core.Searcher
+	var notes []string
 	var err error
 	if explicit {
 		chain, err = r.resolveSearchers(req.Providers, len(req.Providers) == 1)
 		if err != nil {
-			return nil, strategy, err
+			return nil, strategy, nil, err
 		}
+	} else if target, keys, ok := inferProviderFromOptions(req.Options, spec.RoleSearch); ok {
+		s, enabled := r.searchers[canonicalProviderKey(target)]
+		if !enabled {
+			return nil, strategy, nil, inferredProviderDisabledError("search", target, keys)
+		}
+		if strategy == core.StrategyFusion {
+			chain = r.resolveFusionChain(isNonChineseQuery(req.Query, req.Filters.Lang), req)
+			alreadyInPool := slices.ContainsFunc(chain, func(cur core.Searcher) bool {
+				return canonicalProviderKey(cur.Name()) == canonicalProviderKey(target)
+			})
+			if !alreadyInPool {
+				chain = append([]core.Searcher{s}, chain...)
+				notes = []string{fmt.Sprintf("auto-included %s in fusion based on option(s): %s", target, strings.Join(keys, ", "))}
+			}
+			return chain, strategy, notes, nil
+		}
+		strategy = core.StrategySingle
+		chain = []core.Searcher{s}
+		notes = []string{fmt.Sprintf("auto-routed to %s based on option(s): %s", target, strings.Join(keys, ", "))}
+		return chain, strategy, notes, nil
 	} else if strategy == core.StrategyFusion {
 		chain = r.resolveFusionChain(isNonChineseQuery(req.Query, req.Filters.Lang), req)
 	} else if len(r.opts.SearchProvidersGlobal) > 0 && isNonChineseQuery(req.Query, req.Filters.Lang) {
@@ -142,17 +172,15 @@ func (r *Router) selectSearchChain(req *core.SearchRequest) ([]core.Searcher, co
 
 	if len(chain) == 0 {
 		if explicit {
-			return nil, strategy, core.NewError(core.CodeNoProvider, fmt.Sprintf("requested search provider(s) %s are not enabled or have no configured API key", strings.Join(req.Providers, ", "))).
-				WithHint("Verify provider names or save an API key via `veri key set <provider>`.")
+			return nil, strategy, nil, requestedProvidersUnavailableError("search", req.Providers)
 		}
-		return nil, strategy, core.NewError(core.CodeNoProvider, "no search provider is enabled").
-			WithHint("Configure a search provider via `veri key set <provider>` (see `veri providers`), or set its API key environment variable.")
+		return nil, strategy, nil, noSearchProviderError()
 	}
 
 	if !explicit && strategy == core.StrategyAuto {
 		chain = orderAutoSearchers(chain, r.health, req)
 	}
-	return chain, strategy, nil
+	return chain, strategy, notes, nil
 }
 
 func (r *Router) resolveSearchers(names []string, strictSingle bool) ([]core.Searcher, error) {
@@ -172,8 +200,7 @@ func (r *Router) resolveSearchers(names []string, strictSingle bool) ([]core.Sea
 			continue
 		}
 		if strictSingle {
-			return nil, core.NewError(core.CodeNoProvider, fmt.Sprintf("provider %q is not enabled or has no configured API key", name)).
-				WithHint("Verify provider name or save its API key via `veri key set <provider>`.")
+			return nil, requestedProviderUnavailableError("search", name)
 		}
 	}
 	return chain, nil
@@ -192,12 +219,23 @@ func (r *Router) searchChain(ctx context.Context, req *core.SearchRequest, chain
 		plan := matchCapabilities(resolveCapabilities(s, req), req, req.StrictFilters)
 		if plan.unsupportedReason != "" {
 			if strategy == core.StrategySingle {
-				msg := fmt.Sprintf("provider %s does not natively support %q", s.Name(), plan.unsupportedReason)
+				var se *core.Error
 				if plan.unsupportedReason == reasonSiteScope {
-					msg = fmt.Sprintf("provider %s cannot match the requested site filter scope", s.Name())
+					se = core.NewError(core.CodeInvalidArgument, fmt.Sprintf("provider %s cannot match the requested site filter scope", s.Name())).
+						WithProvider(s.Name()).
+						WithHint("This vertical provider only covers its own site scope; use a general search provider (omit `-p` / vertical `-o`) or adjust `-s` / `-x`.").
+						WithHintKey("hint.search_site_scope_mismatch")
+				} else {
+					se = core.NewError(core.CodeInvalidArgument, fmt.Sprintf("provider %s does not natively support %q", s.Name(), plan.unsupportedReason)).
+						WithProvider(s.Name())
+					if req.StrictFilters {
+						se = se.WithHint("Disable strict filter mode or relax filter conditions.").
+							WithHintKey("hint.strict_filter_empty")
+					} else {
+						se = se.WithHint("Shorten the query, relax site filters, or enable another general search provider.").
+							WithHintKey("hint.provider_capability_mismatch")
+					}
 				}
-				se := core.NewError(core.CodeInvalidArgument, msg).
-					WithProvider(s.Name())
 				reports = append(reports, core.ProviderReport{
 					Name:   s.Name(),
 					Status: core.ProviderStatusSkipped,
@@ -222,7 +260,9 @@ func (r *Router) searchChain(ctx context.Context, req *core.SearchRequest, chain
 			if se.Provider == "" {
 				se = se.WithProvider(s.Name())
 			}
-			r.health.recordError(s.Name(), se)
+			if !isContextCanceled(ctx, err) {
+				r.health.recordError(spec.RoleSearch, s.Name(), se)
+			}
 			lastErr = se
 			hadFallbackErr = true
 			status := core.ProviderStatusError
@@ -242,7 +282,7 @@ func (r *Router) searchChain(ctx context.Context, req *core.SearchRequest, chain
 			continue
 		}
 
-		r.health.recordSuccess(s.Name())
+		r.health.recordSuccess(spec.RoleSearch, s.Name())
 
 		if out.Cost != nil {
 			c := *out.Cost
@@ -340,7 +380,7 @@ func (r *Router) searchChain(ctx context.Context, req *core.SearchRequest, chain
 	return buildSearchErrorEnvelope(req.Query, string(strategy), reports, len(reports) > 1, costs, start, lastErr), lastErr
 }
 
-// isNonChineseQuery 判断当前查询是否应走非中文检索链（search.providers_global）。
+// isNonChineseQuery 判断当前查询或问题是否应走非中文路由链（search.providers_global / ask.providers_global）。
 // 显式指定语言过滤时以 lang 为准（含中文语言码走中文主链，否则走非中文链）；
 // 未指定时按脚本特征判断：含日文假名或韩文谚文判为非中文，含汉字判为中文，其余（英文及其他语种）判为非中文。
 func isNonChineseQuery(query string, langs []string) bool {

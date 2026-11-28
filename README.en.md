@@ -3,7 +3,7 @@
 # veri
 
 <p>
-  <strong>Multi-provider web search and clean Markdown extraction for AI agents and developers</strong><br>
+  <strong>Multi-provider web search, clean Markdown extraction, and cited answers for AI agents and developers</strong><br>
   Single pure-Go binary with zero runtime dependencies — shipping a <strong>CLI</strong>, <strong>MCP Server</strong>, and <strong>Agent Skill</strong>
 </p>
 
@@ -115,6 +115,10 @@ veri search "go 1.27 release notes" -t 6m -s go.dev -n 5
 
 # Concurrent fusion search with JSON output
 veri search "raft leader lease" --fusion -p exa,parallel --json
+
+# Web-grounded cited answer (off by default; opt in as needed)
+veri config set ask.enabled true
+veri ask "What is new in Go 1.27?"
 ```
 
 ### 3. MCP Server Integration
@@ -166,6 +170,7 @@ veri skill print     # Print the embedded SKILL.md
 
 - **Multi-Provider Search & Fallback** - Built-in support for DeepSeek, Keenable, Zhihu, Exa, TinyFish, Tencent WSA, Tavily, Brave, Linkup, Parallel, and Firecrawl, enabled automatically from configured keys; supports automatic failover, language-aware routing, and concurrent fusion deduplication
 - **Clean Web & GitHub Extraction** - Built-in structured GitHub reader and pure-Go local extractor turn web pages and GitHub repos / issues / PRs / discussions / commits / releases into clean Markdown with zero keys; configured cloud extractors add dynamic rendering and PDF support, plus batch fetching, section slicing, and keyword matching
+- **Web-Grounded Answers & Citations** - Opt-in `veri ask` and MCP `web_ask` across DeepSeek, xAI, OpenAI, and Anthropic (official or compatible relays), with `quick` / `deep` depths and numbered source citations
 - **Unified Filter Syntax** - One consistent set of flags for time windows, site allow/block lists, and language filters across providers, with strict native enforcement when needed
 - **CLI / MCP / Skill in One Binary** - One static executable delivers an interactive/scriptable CLI, a standard stdio MCP server, and Agent Skill integration for AI agents
 
@@ -190,7 +195,7 @@ veri skill print     # Print the embedded SKILL.md
 - **`go-readability` + `x/net/html`** - Pure-Go local main-content extraction and compact Markdown conversion
 
 ```text
-main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router -> internal/provider/* -> internal/httpx
+main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router -> internal/provider/* -> internal/llmwire/* -> internal/httpx
 ```
 
 ## 📚 Documentation

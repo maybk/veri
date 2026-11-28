@@ -2,13 +2,13 @@
 
 > For provider free tiers, signup portals, and everyday setup, see the [Usage Guide](./usage.md).
 
-`veri` uses orthogonal adapter interfaces: search providers implement `core.Searcher` and extractors implement `core.Fetcher`. At startup, adapters activate according to `providers.<name>.enabled` and configured credentials; unconfigured or disabled adapters are skipped silently.
+`veri` uses orthogonal adapter interfaces: search providers implement `core.Searcher`, extractors implement `core.Fetcher`, and synthesized web answer providers implement `core.Answerer`. At startup, adapters activate according to `providers.<name>.enabled` and configured credentials; unconfigured or disabled adapters are skipped silently.
 
 ## Built-in Adapter Matrix
 
 | Provider (`name`) | Role | Default Endpoint | Credential Env Vars | Key Technical Traits |
 | --- | --- | --- | --- | --- |
-| `deepseek` | `search`, `fetch` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | `/v1/tools/search` and `/v1/tools/fetch`; builds `site:`, `-site:`, `after:`, and `before:` operators (128 Unicode char query limit); default fetch timeout `10s` |
+| `deepseek` | `search`, `fetch`, `ask` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | `/v1/tools/search`, `/v1/tools/fetch`, and `/chat/completions` (streaming synthesized answers); search supports `site:`, `-site:`, `after:`, and `before:` (128 char limit); answer mode supports `quick` / `deep` depths and citation publication dates |
 | `keenable` | `search`, `fetch` | `https://api.keenable.ai` | `KEENABLE_API_KEY` | `/v1/search` (synthesis cards off by default) and `GET /v1/fetch` (supports `--fresh`); domain filters and publish time windows; default policy retains queries and results |
 | `zhihu` | `search` | `https://developer.zhihu.com` | `ZHIHU_API_KEY`<br>`ZHIHU_ACCESS_SECRET` | Zhihu site Q&A and articles (`zhihu_search`, max 10 items, `zhihu.com` only); supports vote/comment/time sort, prioritized on `-s zhihu.com`, auto-skipped for non-Zhihu site filters |
 | `zhihu_web` | `search` | `https://developer.zhihu.com` | Shared `ZHIHU_API_KEY`<br>`ZHIHU_ACCESS_SECRET` | Zhihu Open Platform Chinese web search (`global_search`, max 20 items); index database switching, time filtering, and highlight/UTM cleanup; shares key with `zhihu` with separate quota |
@@ -20,6 +20,9 @@
 | `linkup` | `search`, `fetch` | `https://api.linkup.so` | `LINKUP_API_KEY` | `/v1/search` (structured results, defaults to `fast` depth) and `/v1/fetch` (HTML/PDF with on-demand JS rendering escalation); domain allow/block lists and date ranges |
 | `parallel` | `search`, `fetch` | `https://api.parallel.ai` | `PARALLEL_API_KEY` | `/v1/search` (defaults to `fast` mode; domain/path prefix and start-date filters) and `/v1/extract` (JS rendering, PDF, `--fresh` live fetch); standard terms allow de-identified training use (EU endpoint `eu.parallel.ai` requires `mode="basic"`) |
 | `firecrawl` | `search`, `fetch` | `https://api.firecrawl.dev` | `FIRECRAWL_API_KEY` | v2 `/v2/scrape` (`proxy=auto` anti-bot bypass, PDF page-cap guard, inner status validation) and `/v2/search`; cloud requires a key, self-hosted `base_url` runs keyless (`http://` allowed for localhost only; remote/LAN requires `https://`) |
+| `xai` | `ask` | `https://api.x.ai/v1` | `XAI_API_KEY` | xAI Responses API (`web_search` + `x_search`, both enabled by default; narrows to `web` on `-s`, to `x` on `xai.handles`); `web` supports up to 5 mutually exclusive domains, `x` supports up to 20 handles and dates; reports billed cost and supports relays + `custom_headers` |
+| `openai` | `ask` | `https://api.openai.com/v1` | `OPENAI_API_KEY` | Supports `responses` (default; up to 100 allowed/blocked domains) and `chat_completions` protocols; supports custom `base_url`, `auth_header`, `web_search_tool`, and `custom_headers` for official and compatible gateways |
+| `anthropic` | `ask` | `https://api.anthropic.com/v1` | `ANTHROPIC_API_KEY` | Generic Anthropic Messages API answer adapter; official `web_search_20250305` supports up to 100 mutually exclusive domain/path filters and `max_uses`, and connects to relays via `base_url`, `auth_header`, `web_search_tool`, and `custom_headers` |
 | `github` | `fetch` | `https://api.github.com` | `GITHUB_TOKEN` / `GH_TOKEN` (optional) | Structured Markdown reader for `github.com` repos, `blob` files (including `#L10-L20`), issues, PRs (with inline review comments), repo discussions, commits, and releases (`latest` and slash tags); org-level `/orgs/<org>/discussions/<n>` falls through to general fetch |
 | `local` | `fetch` | Direct local HTTP | None | Pure-Go extractor for HTML, Markdown (frontmatter parsing and weak-content HTML fallback), plain text, and JSON with streaming SSR hydration recovery, Readability extraction, and anti-bot challenge detection |
 
@@ -43,7 +46,7 @@
 
 ## Provider Extension Options
 
-Pass provider-specific parameters per call via CLI `-o key=value` (fetch also supports `--fresh`) or MCP `options` (`web_fetch` also exposes `fresh`); keys belonging to other providers are ignored:
+Pass provider-specific parameters per call via CLI `-o key=value` (fetch also supports `--fresh`) or MCP `options` (`web_fetch` also exposes `fresh`). When `-p` is omitted and all passed options belong to a single provider, `search` and `ask` auto-route to it (`search -F` adds it to the fusion pool); when `-p` is set or multiple providers' options are mixed, keys for other providers are ignored:
 
 | Option Key | Alias | Applies To | Values & Description |
 | --- | --- | --- | --- |
@@ -72,6 +75,20 @@ Pass provider-specific parameters per call via CLI `-o key=value` (fetch also su
 | `linkup.render_js` | `linkup_render_js` | `linkup` (fetch) | `true` / `false` (auto-enabled on anti-bot or JS challenge escalation unless explicitly set) |
 | `firecrawl.proxy` | `firecrawl_proxy` | `firecrawl` (fetch) | `auto` (default), `basic`, `enhanced` |
 | `firecrawl.max_pages` | `firecrawl_max_pages` | `firecrawl` (fetch) | Integer `1`–`500`; caps parsed PDF pages per request (default `20`) |
+| `deepseek.effort` | `deepseek_effort` | `deepseek` (ask) | `low`, `high` (default), `max` (applies to `--depth deep`) |
+| `xai.sources` | `xai_sources` | `xai` (ask) | Comma-separated: `web`, `x`, `web,x` (default; narrows to `web` on `-s`, to `x` on `xai.handles`) |
+| `xai.handles` | `xai_handles` | `xai` (ask) | Comma-separated X handles to include (max 20; mutually exclusive with `xai.exclude_handles`; narrows to `x` unless `xai.sources` or `-s` is set, errors if `xai.sources` omits `x`) |
+| `xai.exclude_handles` | `xai_exclude_handles` | `xai` (ask) | Comma-separated X handles to exclude (max 20; mutually exclusive with `xai.handles`; auto-enables `x` unless explicit `xai.sources` omits `x`) |
+| `xai.max_turns` | `xai_max_turns` | `xai` (ask) | Integer `1`–`20`; overrides maximum tool turns (`2` for `quick`, unlimited for `deep`) |
+| `openai.effort` | `openai_effort` | `openai` (ask) | `none`, `low`, `medium`, `high` (`responses` API only) |
+| `openai.search_context_size` | `openai_search_context_size` | `openai` (ask) | `low`, `medium`, `high` (overrides search context size; `quick` defaults to `low`, `deep` to `high`) |
+| `anthropic.max_uses` | `anthropic_max_uses` | `anthropic` (ask) | Integer `1`–`50`; overrides per-request max searches for standard `web_search_*` tools |
+
+## Synthesized Answer Routing (`ask`)
+
+- **Opt-in language-aware failover**: off by default (`ask.enabled` or `ask.cli.enabled` / `ask.mcp.enabled`); Chinese questions use `ask.providers` and non-Chinese questions use `ask.providers_global` (set `[]` or configure `ask.providers` alone to unify; a single `-p` disables failover). Single-provider `-o` options auto-route when `-p` is omitted; answer key pools, concurrency, and cooldowns stay isolated from `search` and `fetch`.
+- **Filter fallback & citation audit**: native filters pass through directly; unsupported filters default to prompt constraints plus post-hoc citation auditing that marks out-of-range sources as `out_of_scope: true` without deleting them; `--strict` skips non-native providers.
+- **Live progress & source list**: displays live search and reasoning progress (single-line status in interactive terminals, progress notifications in MCP) and emits the final answer once with numbered citations; when no inline citations appear, Markdown lists up to 10 consulted sources under `## Sources` (full lists stay in JSON and MCP `structuredContent`).
 
 ## Status and Connectivity Diagnostics
 

@@ -1,0 +1,17 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_openai_std","model":"gpt-6-luna","status":"in_progress"}}
+
+event: response.web_search_call.in_progress
+data: {"type":"response.web_search_call.in_progress","item_id":"ws_1"}
+
+event: response.web_search_call.searching
+data: {"type":"response.web_search_call.searching","item_id":"ws_1"}
+
+event: response.output_item.done
+data: {"type":"response.output_item.done","item":{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"Go 1.27 release notes","sources":[{"type":"url","url":"https://go.dev/doc/go1.27"},{"type":"url","url":"https://go.dev/blog/go1.27"}]}}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","delta":"Go 1.27 improves JSON v2 performance "}
+
+event: response.completed
+data: {"type":"response.completed","response":{"id":"resp_openai_std","model":"gpt-6-luna","status":"completed","output":[{"id":"msg_1","type":"message","status":"completed","content":[{"type":"output_text","text":"Go 1.27 improves JSON v2 performance ([Go 1.27](https://go.dev/doc/go1.27?utm_source=openai)).","annotations":[{"type":"url_citation","url":"https://go.dev/doc/go1.27?utm_source=openai","title":"Go 1.27 Release Notes","start_index":37,"end_index":93}]}]}],"usage":{"input_tokens":420,"output_tokens":64,"input_tokens_details":{"cached_tokens":128},"output_tokens_details":{"reasoning_tokens":16}}}}

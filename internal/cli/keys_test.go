@@ -96,6 +96,10 @@ func TestCLIKeySetOverwriteAppendAndHelp(t *testing.T) {
 	if code != 0 || !strings.Contains(compSet, "deepseek") {
 		t.Fatalf("expected deepseek completion for key set, code=%d out=%q", code, compSet)
 	}
+	code, compVault, _ := runKeyImportCLI(t, cfgPath, "", "__complete", "key", "set", "v")
+	if code != 0 || !strings.Contains(compVault, "vault:") {
+		t.Fatalf("expected vault: prefix completion for key set, code=%d out=%q", code, compVault)
+	}
 }
 
 func TestCLIKeySetSharedCredentialActivatesBothZhihuProviders(t *testing.T) {
@@ -304,5 +308,149 @@ func TestKeyHelpListsSupportedProviders(t *testing.T) {
 				t.Errorf("%v help output must not list keyless provider %q:\n%s", tc.args, spec.ProviderLocal, out)
 			}
 		})
+	}
+}
+
+func TestCLIKeyNamedVaultSecretsLifecycle(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, spec.ConfigFileName)
+
+	// 1. 保存命名自定义凭据（含逗号、空格的完整值原样存储，不做逗号拆分）。
+	const cfVal = "Bearer cf-aig,token,with,comma-9999"
+	code, out, errOut := runKeyImportCLI(t, cfgPath, cfVal+"\n", "--ui-lang", "zh", "key", "set", "vault:CF_AIG_Token")
+	if code != 0 || errOut != "" || !strings.Contains(out, "vault:cf_aig_token") || strings.Contains(out, "comma-9999") {
+		t.Fatalf("key set vault:CF_AIG_Token failed: code=%d out=%s err=%s", code, out, errOut)
+	}
+	gotRaw, err := credentials.NewVault(dir).Get("vault:cf_aig_token")
+	if err != nil || gotRaw != cfVal {
+		t.Fatalf("vault value mismatch (comma must stay intact): (%q, %v)", gotRaw, err)
+	}
+
+	// 2. 与同名内置 Provider 严格命名空间隔离：vault:deepseek 与 deepseek 互不冲突。
+	if code, _, errOut := runKeyImportCLI(t, cfgPath, "sk-ds-real-111111\n", "key", "set", "deepseek"); code != 0 || errOut != "" {
+		t.Fatalf("key set deepseek failed: code=%d err=%s", code, errOut)
+	}
+	if code, _, errOut := runKeyImportCLI(t, cfgPath, "custom-ds-header-222222\n", "key", "set", "vault:deepseek"); code != 0 || errOut != "" {
+		t.Fatalf("key set vault:deepseek failed: code=%d err=%s", code, errOut)
+	}
+	if gotDS, _ := credentials.NewVault(dir).Get(spec.ProviderDeepSeek); gotDS != "sk-ds-real-111111" {
+		t.Fatalf("deepseek provider key corrupted: %q", gotDS)
+	}
+	if gotVDS, _ := credentials.NewVault(dir).Get("vault:deepseek"); gotVDS != "custom-ds-header-222222" {
+		t.Fatalf("vault:deepseek corrupted: %q", gotVDS)
+	}
+
+	// 3. 参数与安全校验：禁止 -a 追加、禁止位置参数明文、非法名称拒绝、拼错 Provider 名仍报 unsupported provider。
+	if code, _, errOut := runKeyImportCLI(t, cfgPath, "x\n", "--ui-lang", "en", "key", "set", "vault:cf_aig_token", "-a"); code != 2 || !strings.Contains(errOut, "--append") {
+		t.Fatalf("vault set -a must fail exit 2: code=%d err=%s", code, errOut)
+	}
+	if code, _, errOut := runKeyImportCLI(t, cfgPath, "", "--ui-lang", "en", "key", "set", "vault:cf_aig_token", "plain-pos-secret-999"); code != 2 || strings.Contains(errOut, "plain-pos-secret-999") {
+		t.Fatalf("vault positional secret must fail without echo: code=%d err=%s", code, errOut)
+	}
+	for _, badRef := range []string{"vault:", "vault:bad name!", "vault:_bad"} {
+		if code, _, errOut := runKeyImportCLI(t, cfgPath, "val\n", "--ui-lang", "en", "key", "set", badRef); code != 2 || !strings.Contains(errOut, "invalid vault secret") {
+			t.Fatalf("bad ref %q must fail exit 2: code=%d err=%s", badRef, code, errOut)
+		}
+	}
+	if code, _, errOut := runKeyImportCLI(t, cfgPath, "val\n", "--ui-lang", "en", "key", "set", "deepsk"); code != 2 || !strings.Contains(errOut, "unsupported provider") {
+		t.Fatalf("typo provider must still fail unsupported provider: code=%d err=%s", code, errOut)
+	}
+	if code, _, errOut := runKeyImportCLI(t, cfgPath, "", "--ui-lang", "en", "key", "set", "sk-firstarg-secret-987654321"); code != 2 || strings.Contains(errOut, "firstarg-secret") {
+		t.Fatalf("API key passed as first arg to key set must be masked: code=%d err=%s", code, errOut)
+	}
+	if code, _, errOut := runKeyImportCLI(t, cfgPath, "val\x07bad\n", "--ui-lang", "en", "key", "set", "vault:cf_aig_token"); code != 2 || !strings.Contains(errOut, "control characters") {
+		t.Fatalf("control char in vault secret must exit 2: code=%d err=%s", code, errOut)
+	}
+
+	// 4. 在 config.toml 中引用 vault:cf_aig_token，验证 key list（人类表格 + --json）展示引用与未引用条目且不泄明文。
+	tomlCfg := "[providers.anthropic.custom_headers]\ncf-aig-authorization = \"vault:cf_aig_token\"\n"
+	if err := os.WriteFile(cfgPath, []byte(tomlCfg), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, listJSON, listErr := runKeyImportCLI(t, cfgPath, "", "key", "list", "--json")
+	if code != 0 || listErr != "" {
+		t.Fatalf("key list --json failed: code=%d err=%s", code, listErr)
+	}
+	var listOut keyListJSONOutput
+	if err := json.Unmarshal([]byte(listJSON), &listOut); err != nil {
+		t.Fatalf("unmarshal key list: %v\n%s", err, listJSON)
+	}
+	if len(listOut.VaultSecrets) != 2 {
+		t.Fatalf("expected 2 vault_secrets, got %+v", listOut.VaultSecrets)
+	}
+	if listOut.VaultSecrets[0].Ref != "vault:cf_aig_token" || len(listOut.VaultSecrets[0].UsedBy) != 1 ||
+		listOut.VaultSecrets[0].UsedBy[0] != "providers.anthropic.custom_headers.cf-aig-authorization" {
+		t.Fatalf("unexpected vault_secrets[0]: %+v", listOut.VaultSecrets[0])
+	}
+	if listOut.VaultSecrets[1].Ref != "vault:deepseek" || len(listOut.VaultSecrets[1].UsedBy) != 0 {
+		t.Fatalf("unexpected vault_secrets[1]: %+v", listOut.VaultSecrets[1])
+	}
+	if strings.Contains(listJSON, "comma-9999") || strings.Contains(listJSON, "222222") {
+		t.Fatalf("plaintext secret leaked in key list --json:\n%s", listJSON)
+	}
+
+	code, listHuman, listHumanErr := runKeyImportCLI(t, cfgPath, "", "--ui-lang", "zh", "--no-color", "key", "list")
+	if code != 0 || listHumanErr != "" || !strings.Contains(listHuman, "vault:cf_aig_token") ||
+		!strings.Contains(listHuman, "providers.anthropic.custom_headers.cf-aig-authorization") ||
+		!strings.Contains(listHuman, "未引用") || strings.Contains(listHuman, "comma-9999") {
+		t.Fatalf("unexpected zh key list output: code=%d err=%s\n%s", code, listHumanErr, listHuman)
+	}
+
+	// 5. veri key unset vault:<name> 移除命名条目而不影响内置 Provider 密钥。
+	code, unsetOut, unsetErr := runKeyImportCLI(t, cfgPath, "", "--ui-lang", "en", "key", "unset", "vault:cf_aig_token")
+	if code != 0 || unsetErr != "" || !strings.Contains(unsetOut, "Removed vault:cf_aig_token") {
+		t.Fatalf("key unset vault:cf_aig_token failed: code=%d out=%s err=%s", code, unsetOut, unsetErr)
+	}
+	code, unsetAgain, _ := runKeyImportCLI(t, cfgPath, "", "--ui-lang", "en", "key", "unset", "vault:cf_aig_token")
+	if code != 0 || !strings.Contains(unsetAgain, "No encrypted secret stored for vault:cf_aig_token") {
+		t.Fatalf("repeat key unset vault should report none: code=%d out=%s", code, unsetAgain)
+	}
+	if gotDS, _ := credentials.NewVault(dir).Get(spec.ProviderDeepSeek); gotDS != "sk-ds-real-111111" {
+		t.Fatalf("unsetting vault entry must not affect deepseek key: %q", gotDS)
+	}
+}
+
+func TestCLIKeySetAskOnlyHintWhenAskDisabled(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, spec.ConfigFileName)
+
+	// 1. 纯 ask 源（xai）在 ask 关闭时，stderr 给出开启指引；--quiet 静默抑制；非纯 ask 源（deepseek）不提示。
+	code, out, errOut := runKeyImportCLI(t, cfgPath, "xai-hint-test-111111\n", "--ui-lang", "zh", "--no-color", "key", "set", "xai")
+	if code != 0 || !strings.Contains(out, "xai") || !strings.Contains(errOut, "veri config set ask.enabled true") {
+		t.Fatalf("expected ask-disabled hint for xai key set: code=%d out=%q err=%q", code, out, errOut)
+	}
+	code, _, quietErr := runKeyImportCLI(t, cfgPath, "xai-hint-test-222222\n", "--ui-lang", "zh", "-q", "key", "set", "xai")
+	if code != 0 || quietErr != "" {
+		t.Fatalf("expected --quiet to suppress ask-disabled hint: code=%d err=%q", code, quietErr)
+	}
+	code, _, dsErr := runKeyImportCLI(t, cfgPath, "sk-ds-hint-test-111111\n", "--ui-lang", "en", "key", "set", "deepseek")
+	if code != 0 || dsErr != "" {
+		t.Fatalf("expected no ask-disabled hint for search+ask provider deepseek: code=%d err=%q", code, dsErr)
+	}
+
+	// 2. -a 追加新密钥时输出英文提示；重复追加无变更时不提示。
+	code, _, appendErr := runKeyImportCLI(t, cfgPath, "xai-hint-test-333333\n", "--ui-lang", "en", "--no-color", "key", "set", "-a", "xai")
+	if code != 0 || !strings.Contains(appendErr, "to enable CLI and MCP") {
+		t.Fatalf("expected en ask-disabled hint on -a append: code=%d err=%q", code, appendErr)
+	}
+	code, _, dupErr := runKeyImportCLI(t, cfgPath, "xai-hint-test-333333\n", "--ui-lang", "en", "key", "set", "-a", "xai")
+	if code != 0 || dupErr != "" {
+		t.Fatalf("expected no hint on duplicate -a append: code=%d err=%q", code, dupErr)
+	}
+
+	// 3. 开启 ask.cli.enabled = true 或 ask.mcp.enabled = true 后不再提示。
+	if err := os.WriteFile(cfgPath, []byte("[ask.cli]\nenabled = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, enabledErr := runKeyImportCLI(t, cfgPath, "sk-ant-hint-test-333333\n", "--ui-lang", "en", "key", "set", "anthropic")
+	if code != 0 || enabledErr != "" {
+		t.Fatalf("expected no ask-disabled hint when ask.cli.enabled=true: code=%d err=%q", code, enabledErr)
+	}
+	if err := os.WriteFile(cfgPath, []byte("[ask.mcp]\nenabled = true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, _, mcpEnabledErr := runKeyImportCLI(t, cfgPath, "sk-oa-hint-test-444444\n", "--ui-lang", "en", "key", "set", "openai")
+	if code != 0 || mcpEnabledErr != "" {
+		t.Fatalf("expected no ask-disabled hint when ask.mcp.enabled=true: code=%d err=%q", code, mcpEnabledErr)
 	}
 }

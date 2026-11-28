@@ -98,6 +98,7 @@ func NewWithStderr(loaded *config.Loaded, version string, stderr io.Writer) (*Ap
 	}
 
 	var enabledProviders []core.Provider
+	enabledSet := make(map[string]bool, len(factories))
 	statuses := make([]ProviderStatus, 0, len(factories))
 	for _, fn := range factories {
 		p, st, fErr := fn(loaded, deps)
@@ -107,6 +108,16 @@ func NewWithStderr(loaded *config.Loaded, version string, stderr io.Writer) (*Ap
 		statuses = append(statuses, st)
 		if st.Enabled && p != nil {
 			enabledProviders = append(enabledProviders, p)
+			enabledSet[st.Name] = true
+		}
+	}
+	for _, issue := range loaded.MissingHeaderRefs {
+		if enabledSet[issue.Provider] {
+			logger.Warn("provider_custom_header_ref_missing",
+				"provider", issue.Provider,
+				"header", issue.Header,
+				"ref", issue.Ref,
+			)
 		}
 	}
 
@@ -134,6 +145,13 @@ func NewWithStderr(loaded *config.Loaded, version string, stderr io.Writer) (*Ap
 		FetchProvidersExplicit:        loaded.FetchProvidersExplicit,
 		FetchTimeout:                  cfg.Fetch.Timeout.Duration,
 		FetchMaxChars:                 cfg.Fetch.MaxChars,
+		AnswerProviders:               cfg.Ask.Providers,
+		AnswerProvidersGlobal:         cfg.Ask.ProvidersGlobal,
+		AnswerProvidersExplicit:       loaded.AskProvidersExplicit,
+		DefaultAskDepth:               core.AskDepth(cfg.Ask.Depth),
+		AskTimeout:                    cfg.Ask.Timeout.Duration,
+		AskDeepTimeout:                cfg.Ask.DeepTimeout.Duration,
+		AskStrictFilters:              cfg.Ask.StrictFilters,
 		Logger:                        logger,
 	}
 
@@ -179,6 +197,9 @@ func (a *App) EnabledSearchers() []string { return a.cliRouter.EnabledSearchers(
 
 // EnabledFetchers 返回当前已启用的 Fetcher 名称列表。
 func (a *App) EnabledFetchers() []string { return a.cliRouter.EnabledFetchers() }
+
+// EnabledAnswerers 返回当前已启用的 Answerer 名称列表。
+func (a *App) EnabledAnswerers() []string { return a.cliRouter.EnabledAnswerers() }
 
 // Search 执行 CLI 单次检索，按统一 [cache] / [cache.cli] 策略支持可选本地磁盘缓存与 --no-cache 绕过。
 func (a *App) Search(ctx context.Context, req *core.SearchRequest) (*core.Envelope, error) {
@@ -324,6 +345,18 @@ func (a *App) logEnvelope(op string, env *core.Envelope) {
 		}
 		if rep.Cost != nil {
 			attrs = append(attrs, "cost", rep.Cost.Format())
+		}
+		if rep.Usage != nil {
+			attrs = append(attrs,
+				"input_tokens", rep.Usage.InputTokens,
+				"output_tokens", rep.Usage.OutputTokens,
+			)
+			if rep.Usage.ReasoningTokens > 0 {
+				attrs = append(attrs, "reasoning_tokens", rep.Usage.ReasoningTokens)
+			}
+			if rep.Usage.CachedTokens > 0 {
+				attrs = append(attrs, "cached_tokens", rep.Usage.CachedTokens)
+			}
 		}
 		a.logger.Info("provider_call", attrs...)
 	}

@@ -1,0 +1,29 @@
+event: response.created
+data: {"sequence_number":0,"type":"response.created","response":{"id":"resp-xai-web-1","model":"grok-4.3","status":"in_progress","store":false}}
+
+event: response.reasoning_summary_text.delta
+data: {"sequence_number":1,"type":"response.reasoning_summary_text.delta","delta":"Checking Go 1.27 release highlights."}
+
+event: response.reasoning_summary_text.done
+data: {"sequence_number":2,"type":"response.reasoning_summary_text.done","text":"Checking Go 1.27 release highlights."}
+
+event: response.web_search_call.searching
+data: {"sequence_number":3,"type":"response.web_search_call.searching","item_id":"ws_1"}
+
+event: response.output_item.done
+data: {"sequence_number":4,"type":"response.output_item.done","item":{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"Go 1.27 release notes","sources":[{"type":"url","url":"https://go.dev/blog/go1.27?utm_source=xai"},{"type":"url","url":"https://go.dev/doc/go1.27"},{"type":"url","url":"https://go.dev/doc/devel/release"}]}}}
+
+event: response.output_text.delta
+data: {"sequence_number":5,"type":"response.output_text.delta","delta":"Go 1.27 正式版新增 `encoding/json/v2`。"}
+
+event: response.output_text.delta
+data: {"sequence_number":6,"type":"response.output_text.delta","delta":"[[1]](https://go.dev/blog/go1.27?utm_source=xai)[[2]](https://go.dev/doc/go1.27) 并优化性能。[[1]](https://go.dev/blog/go1.27)"}
+
+event: response.output_text.done
+data: {"sequence_number":7,"type":"response.output_text.done","text":"Go 1.27 正式版新增 `encoding/json/v2`。[[1]](https://go.dev/blog/go1.27?utm_source=xai)[[2]](https://go.dev/doc/go1.27) 并优化性能。[[1]](https://go.dev/blog/go1.27)"}
+
+event: response.content_part.done
+data: {"sequence_number":8,"type":"response.content_part.done","part":{"type":"output_text","text":"Go 1.27 正式版新增 `encoding/json/v2`。[[1]](https://go.dev/blog/go1.27?utm_source=xai)[[2]](https://go.dev/doc/go1.27) 并优化性能。[[1]](https://go.dev/blog/go1.27)","annotations":[{"type":"url_citation","url":"https://go.dev/blog/go1.27?utm_source=xai","start_index":33,"end_index":81,"title":"1"},{"type":"url_citation","url":"https://go.dev/doc/go1.27","start_index":81,"end_index":113,"title":"2"},{"type":"url_citation","url":"https://go.dev/blog/go1.27","start_index":120,"end_index":153,"title":"1"}]}}
+
+event: response.completed
+data: {"sequence_number":9,"type":"response.completed","response":{"id":"resp-xai-web-1","model":"grok-4.3","status":"completed","store":false,"output":[{"id":"ws_1","type":"web_search_call","status":"completed","action":{"type":"search","query":"Go 1.27 release notes","sources":[{"type":"url","url":"https://go.dev/blog/go1.27?utm_source=xai"},{"type":"url","url":"https://go.dev/doc/go1.27"},{"type":"url","url":"https://go.dev/doc/devel/release"}]}},{"id":"msg_1","type":"message","status":"completed","content":[{"type":"output_text","text":"Go 1.27 正式版新增 `encoding/json/v2`。[[1]](https://go.dev/blog/go1.27?utm_source=xai)[[2]](https://go.dev/doc/go1.27) 并优化性能。[[1]](https://go.dev/blog/go1.27)","annotations":[{"type":"url_citation","url":"https://go.dev/blog/go1.27?utm_source=xai","start_index":33,"end_index":81,"title":"1"},{"type":"url_citation","url":"https://go.dev/doc/go1.27","start_index":81,"end_index":113,"title":"2"},{"type":"url_citation","url":"https://go.dev/blog/go1.27","start_index":120,"end_index":153,"title":"1"}]}]}],"usage":{"input_tokens":1200,"input_tokens_details":{"cached_tokens":256},"output_tokens":340,"output_tokens_details":{"reasoning_tokens":110},"cost_in_usd_ticks":480424500,"server_side_tool_usage_details":{"web_search_calls":1,"x_search_calls":0}}}}

@@ -49,7 +49,7 @@ func evaluateSearchCandidates(chain []core.Searcher, health *healthTracker, req 
 			group:    providerGroup(name),
 		}
 		if health != nil {
-			cand.healthDegraded = health.isDegraded(s.Name(), now)
+			cand.healthDegraded = health.isDegraded(spec.RoleSearch, s.Name(), now)
 		}
 		if req != nil {
 			plan := matchCapabilities(caps, req, req.StrictFilters)

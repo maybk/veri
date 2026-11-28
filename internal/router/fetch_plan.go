@@ -43,7 +43,7 @@ func (r *Router) buildFetchSequence(u *url.URL, strategy core.FetchStrategy, exp
 	if isPDFTarget {
 		apiChain = prioritizeFetchersWhere(apiChain, isPDFFetcher)
 	}
-	apiChain = orderByHealth(r.health, apiChain)
+	apiChain = orderByHealth(r.health, spec.RoleFetch, apiChain)
 
 	var seq []core.Fetcher
 	var initNotes []string

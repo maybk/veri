@@ -3,7 +3,7 @@
 # veri
 
 <p>
-  <strong>面向 AI Agent 和开发者的多源联网检索与网页 Markdown 提取工具</strong><br>
+  <strong>面向 AI Agent 和开发者的多源联网检索、网页 Markdown 提取与联网问答工具</strong><br>
   纯 Go 单二进制，零运行时依赖，同时提供 <strong>CLI</strong>、<strong>MCP Server</strong> 与 <strong>Agent Skill</strong>
 </p>
 
@@ -115,6 +115,10 @@ veri search "go 1.27 release notes" -t 6m -s go.dev -n 5
 
 # 多源并发融合检索与 JSON 输出
 veri search "raft leader lease" --fusion -p deepseek,exa --json
+
+# 联网问答（默认关闭，按需开启）
+veri config set ask.enabled true
+veri ask "Go 1.27 有哪些核心新特性？"
 ```
 
 ### 3. 接入 MCP 客户端
@@ -166,6 +170,7 @@ veri skill print     # 输出内置 SKILL.md 原文
 
 - **多源检索与自动回退** - 内置 DeepSeek、Keenable、知乎、Exa、TinyFish、腾讯云联网搜索、Tavily、Brave、Linkup、Parallel 与 Firecrawl 检索源，配置密钥后自动启用；支持故障自动切换、中英文智能选路与多源并发融合去重
 - **网页与 GitHub 正文提取** - 内置 GitHub 结构化读取器与纯 Go 本地提取器，无需密钥即可将普通网页与 GitHub 仓库 / Issue / PR / Discussion / Commit / Release 转为干净的 Markdown；配置云端提取源后可扩展动态网页渲染与 PDF 提取，并支持批量抓取、章节截取与关键词定位
+- **联网问答与来源引用** - 按需开启 `veri ask` 与 MCP `web_ask`，支持 DeepSeek、xAI、OpenAI 与 Anthropic（含兼容中转），支持 `quick` / `deep` 深度并附带编号来源链接
 - **统一过滤语法** - 使用统一参数指定时间范围、站点包含/排除与语言条件，自动抹平各检索源接口差异，也可按需开启严格原生过滤
 - **CLI / MCP / Skill 三合一** - 单个静态二进制同时提供命令行工具、标准 stdio MCP 服务端与 Agent Skill，开箱即用，轻松接入各类 AI Agent
 
@@ -190,7 +195,7 @@ veri skill print     # 输出内置 SKILL.md 原文
 - **`go-readability` + `x/net/html`** - 纯 Go 本地网页正文提取与紧凑 Markdown 转换
 
 ```text
-main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router -> internal/provider/* -> internal/httpx
+main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router -> internal/provider/* -> internal/llmwire/* -> internal/httpx
 ```
 
 ## 📚 项目文档

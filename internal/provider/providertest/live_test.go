@@ -6,11 +6,14 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
+	"veri/internal/config"
 	"veri/internal/core"
 	"veri/internal/httpx"
+	"veri/internal/provider/anthropic"
 	"veri/internal/provider/brave"
 	"veri/internal/provider/deepseek"
 	"veri/internal/provider/exa"
@@ -21,14 +24,36 @@ import (
 	"veri/internal/provider/tavily"
 	"veri/internal/provider/tencentwsa"
 	"veri/internal/provider/tinyfish"
+	"veri/internal/provider/xai"
 	"veri/internal/provider/zhihu"
 	"veri/internal/spec"
 )
 
+var (
+	liveConfigOnce sync.Once
+	liveLoadedCfg  *config.Loaded
+)
+
+func loadLiveConfig() *config.Loaded {
+	liveConfigOnce.Do(func() {
+		loaded, err := config.Load("")
+		if err == nil {
+			liveLoadedCfg = loaded
+		}
+	})
+	return liveLoadedCfg
+}
+
+// firstCredentialEnv 优先从环境变量读取凭据，未设置时回退至本机 ~/.config/veri/ 加密凭据库。
 func firstCredentialEnv(provider string) string {
 	for _, name := range spec.ProviderCredentialEnvVars(provider) {
 		if v := strings.TrimSpace(os.Getenv(name)); v != "" {
 			return v
+		}
+	}
+	if loaded := loadLiveConfig(); loaded != nil {
+		if cred := loaded.CredentialFor(provider); len(cred.Keys) > 0 {
+			return cred.Keys[0]
 		}
 	}
 	return ""
@@ -345,4 +370,171 @@ func TestLiveFetchNotFoundContracts(t *testing.T) {
 		_, err = p.Fetch(ctx, req)
 		assertNotFound(t, err)
 	})
+}
+
+type liveAskProgress struct {
+	stages []core.AskStage
+}
+
+func (l *liveAskProgress) Progress(stage core.AskStage, _ string) {
+	l.stages = append(l.stages, stage)
+}
+
+// TestLiveDeepSeekAsk 验证 DeepSeek Chat Completions SSE 联网综合回答的真实契约（正文、引用、进度、Token 用量）。
+func TestLiveDeepSeekAsk(t *testing.T) {
+	k := firstCredentialEnv(spec.ProviderDeepSeek)
+	if k == "" {
+		t.Skip("DEEPSEEK_API_KEY not configured in env or local vault")
+	}
+	cli, err := httpx.NewAPIClient(httpx.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := deepseek.New(deepseek.Options{Keys: []string{k}}, cli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	prog := &liveAskProgress{}
+	out, err := p.Ask(ctx, &core.AskRequest{
+		Question: "用 2 句话概括 Go 1.27 正式版最重要的变化。",
+		Depth:    core.AskDepthQuick,
+	}, prog)
+	if err != nil {
+		t.Fatalf("DeepSeek live ask failed: %v", err)
+	}
+	if strings.TrimSpace(out.Text) == "" {
+		t.Fatal("DeepSeek live ask returned empty text")
+	}
+	if len(out.Citations) == 0 {
+		t.Fatalf("DeepSeek live ask returned 0 citations; text=%q", out.Text)
+	}
+	if out.Usage == nil || out.Usage.InputTokens <= 0 || out.Usage.OutputTokens <= 0 {
+		t.Fatalf("DeepSeek live ask missing token usage: %+v", out.Usage)
+	}
+	if len(prog.stages) == 0 {
+		t.Fatal("DeepSeek live ask emitted no progress events")
+	}
+}
+
+// TestLiveXAIAsk 验证 xAI Responses API SSE（web_search）联网综合回答的真实契约（正文、[N] 归一引用、仅查阅来源、进度、账单）。
+func TestLiveXAIAsk(t *testing.T) {
+	k := firstCredentialEnv(spec.ProviderXAI)
+	if k == "" {
+		t.Skip("XAI_API_KEY not configured in env or local vault")
+	}
+	cli, err := httpx.NewAPIClient(httpx.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := xai.New(xai.Options{Keys: []string{k}}, cli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	prog := &liveAskProgress{}
+	out, err := p.Ask(ctx, &core.AskRequest{
+		Question: "In 2 sentences, summarize the main highlights of Go 1.27.",
+		Depth:    core.AskDepthQuick,
+		Filters:  core.Filters{Sites: []string{"go.dev"}},
+	}, prog)
+	if err != nil {
+		t.Fatalf("xAI live ask failed: %v", err)
+	}
+	if strings.TrimSpace(out.Text) == "" {
+		t.Fatal("xAI live ask returned empty text")
+	}
+	if strings.Contains(out.Text, "[[1]](") {
+		t.Fatalf("xAI live ask failed to normalize inline [[N]](url) citations: %q", out.Text)
+	}
+	if len(out.Citations) == 0 {
+		t.Fatalf("xAI live ask returned 0 citations; text=%q", out.Text)
+	}
+	if out.Usage == nil || out.Usage.InputTokens <= 0 || out.Usage.OutputTokens <= 0 {
+		t.Fatalf("xAI live ask missing token usage: %+v", out.Usage)
+	}
+	if out.Cost == nil || out.Cost.Currency != "USD" || out.Cost.Micros <= 0 || out.Cost.Estimated {
+		t.Fatalf("xAI live ask missing exact USD cost from ticks: %+v", out.Cost)
+	}
+	if len(prog.stages) == 0 {
+		t.Fatal("xAI live ask emitted no progress events")
+	}
+}
+
+// TestLiveAnthropicCompatAsk 使用 DeepSeek 官方 Anthropic 兼容端点验证 anthropic 通用协议源与 llmwire/messages 真实流式全链路（无需 Anthropic 官方 Key）。
+func TestLiveAnthropicCompatAsk(t *testing.T) {
+	k := firstCredentialEnv(spec.ProviderDeepSeek)
+	if k == "" {
+		t.Skip("DEEPSEEK_API_KEY not configured in env or local vault")
+	}
+	cli, err := httpx.NewAPIClient(httpx.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := anthropic.New(anthropic.Options{
+		Keys:          []string{k},
+		BaseURL:       "https://api.deepseek.com/anthropic/v1",
+		WebSearchTool: "deepseek_web_search",
+		QuickModel:    "deepseek-flash",
+		DeepModel:     "deepseek-flash",
+	}, cli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	prog := &liveAskProgress{}
+	out, err := p.Ask(ctx, &core.AskRequest{
+		Question: "In 2 sentences, what is the latest stable Go version?",
+		Depth:    core.AskDepthQuick,
+	}, prog)
+	if err != nil {
+		t.Fatalf("Anthropic compat live ask failed: %v", err)
+	}
+	if strings.TrimSpace(out.Text) == "" {
+		t.Fatal("Anthropic compat live ask returned empty text")
+	}
+	if len(out.Citations) == 0 {
+		t.Fatalf("Anthropic compat live ask returned 0 citations; text=%q", out.Text)
+	}
+	if out.Usage == nil || out.Usage.InputTokens <= 0 || out.Usage.OutputTokens <= 0 {
+		t.Fatalf("Anthropic compat live ask missing token usage: %+v", out.Usage)
+	}
+	if len(prog.stages) == 0 {
+		t.Fatal("Anthropic compat live ask emitted no progress events")
+	}
+}
+
+// TestLiveAnthropicAsk 仅在显式提供 ANTHROPIC_API_KEY（或凭据库配置 anthropic）时验证官方端点。
+func TestLiveAnthropicAsk(t *testing.T) {
+	k := firstCredentialEnv(spec.ProviderAnthropic)
+	if k == "" {
+		t.Skip("ANTHROPIC_API_KEY not configured in env or local vault")
+	}
+	cli, err := httpx.NewAPIClient(httpx.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := anthropic.New(anthropic.Options{Keys: []string{k}}, cli)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+
+	out, err := p.Ask(ctx, &core.AskRequest{
+		Question: "In 2 sentences, summarize Go 1.27 highlights.",
+		Depth:    core.AskDepthQuick,
+	}, nil)
+	if err != nil {
+		t.Fatalf("Anthropic live ask failed: %v", err)
+	}
+	if strings.TrimSpace(out.Text) == "" || out.Usage == nil {
+		t.Fatalf("unexpected Anthropic live outcome: %+v", out)
+	}
 }

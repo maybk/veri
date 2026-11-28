@@ -1,12 +1,12 @@
 # veri
 
-`veri` 是面向 AI Agent 和开发者的纯 Go 单二进制多源联网检索与网页 Markdown 提取工具，跨平台支持 macOS、Windows 与 Linux，提供命令行界面（CLI）、MCP 服务端（`veri mcp`）与 Agent Skill（`veri skill`）。
+`veri` 是面向 AI Agent 和开发者的纯 Go 单二进制多源联网检索、网页 Markdown 提取与联网问答工具，跨平台支持 macOS、Windows 与 Linux，提供命令行界面（CLI）、MCP 服务端（`veri mcp`）与 Agent Skill（`veri skill`）。
 
 ## 架构与模块边界
 
 依赖方向固定为：
 
-- 命令行与 MCP 进程：`main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router -> internal/provider/* -> internal/httpx`；自更新链路：`internal/cli -> internal/update -> internal/httpx`
+- 命令行与 MCP 进程：`main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router -> internal/provider/* -> internal/llmwire/* -> internal/httpx`；自更新链路：`internal/cli -> internal/update -> internal/httpx`
 - 配置与渲染：`internal/config -> internal/core | internal/spec | clikit/*`；`internal/render -> internal/core | internal/spec | internal/textnorm | clikit/term`
 - 独立基础底座：`clikit/**` **严禁**引用 `veri/internal/**`，可随时独立拆出为单独仓库；`build/` 与 `skills/` 不放置 `.go` 源码文件。
 
@@ -19,9 +19,10 @@
 - `internal/core`：检索与提取核心领域实体、统一输出信封、正交接口（`Searcher` / `Fetcher` / `Answerer`）、微单位成本、时间窗与标准错误码。
 - `internal/urlnorm` 与 `internal/keypool`：URL 规范化去重键生成，以及同厂商多 Key 轮询、分级退避冷却与失效隔离。
 - `internal/htmlmd`：纯 Go HTML DOM 预处理（代码块、数学公式、隐藏节点清洗）与紧凑 GFM Markdown 渲染。
-- `internal/httpx`：安全 HTTP 客户端，负责 SSRF 拨号拦截、TUN Fake-IP 域名解析放行、逐跳重定向复验、解压体积限制、并发闸门与计费安全重试。
+- `internal/httpx`：安全 HTTP 客户端，负责 SSRF 拨号拦截、TUN Fake-IP 域名解析放行、逐跳重定向复验、解压体积限制、并发闸门、SSE 流式传输与计费安全重试。
+- `internal/llmwire`：零外部 SDK 的大模型联网回答线协议层，涵盖 Chat Completions、Responses 与 Anthropic Messages 流式状态机及通用引用/错误分类原语（子包互不导入）。
 - `internal/config`：`~/.config/veri/` 配置加载、TOML 未知键校验，以及环境变量、加密凭据库与配置文件合并。
-- `internal/provider/<name>`：单一检索或提取源适配器，只负责单次请求组装、响应映射与错误分类，互不导入。
+- `internal/provider/<name>`：单一检索、提取或综合回答源适配器，只负责单次请求组装、响应映射与错误分类，互不导入。
 - `internal/router`：链式自动回退、语种分链选路、并发 RRF 融合、本地提取质量闸门升档、过滤条件后置模拟与字符预算裁剪。
 - `internal/app`：显式 Provider 注册装配、CLI 磁盘缓存、MCP 进程内内存缓存、并发相同请求合并与 `doctor` 健康诊断。
 - `internal/update`：官方 GitHub Releases 版本检查、SHA-256 完整性校验、包管理器托管识别与跨平台原子自更新。
@@ -47,7 +48,7 @@ task package:all        # 交叉编译打包三端六架构归档与 SHA256SUMS.
 1. 未经明确要求，不执行 `git add`、`git commit`、`git push`、切换分支或改写 Git 历史；保留现有改动，不覆盖无关代码。
 2. 配置与加密凭据统一存放在 `~/.config/veri/`（`config.toml`、`secrets.json`、`secret.key`），环境变量最先优先生效；禁止在源码、样本、日志、错误或标准输出中写入真实密钥。
 3. 所有外部请求经由 `internal/httpx`，禁用 `http.DefaultClient`；本地抓取默认拦截私网与回环地址，仅放行域名解析返回的 Fake-IP 网段。
-4. 读超时或连接中断未收响应时严禁自动重放；仅对明确未扣费的 `408 / 429 / 500 / 502 / 503 / 504` 或切换池内其他 Key 最多重试 1 次。
+4. 读超时或连接中断未收响应时严禁自动重放；仅对明确未扣费的 `408 / 429 / 500 / 502 / 503 / 504 / 529` 或切换池内其他 Key 最多重试 1 次。
 5. 不硬编码上游刊例单价或配额；仅在上游返回实际计费字段或配置 `price_*` 时记录并展示 `Cost`。
 6. 应用版本号仅在 `build/config.yml` 的 `info.version` 维护；跨包共享常量归口 `internal/spec/`，包私有常量置于本包 `defaults.go`，禁止跨包重复硬编码。
 7. 三端（macOS / Windows / Linux）保持对等完整实现。

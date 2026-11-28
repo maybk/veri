@@ -12,11 +12,12 @@ import (
 type Envelope struct {
 	Schema  string     `json:"schema" jsonschema:"Envelope schema identifier"`
 	OK      bool       `json:"ok" jsonschema:"True when the operation succeeded"`
-	Kind    string     `json:"kind" jsonschema:"Operation kind (search or fetch)"`
-	Query   string     `json:"query,omitempty" jsonschema:"Executed search query"`
+	Kind    string     `json:"kind" jsonschema:"Operation kind (search, fetch, or ask)"`
+	Query   string     `json:"query,omitempty" jsonschema:"Executed search query or ask question"`
 	Results []Result   `json:"results,omitempty" jsonschema:"Normalized search results"`
 	Page    *Page      `json:"page,omitempty" jsonschema:"Extracted single-page payload"`
 	Pages   []Page     `json:"pages,omitempty" jsonschema:"Extracted multi-page payload for batch fetch"`
+	Answer  *Answer    `json:"answer,omitempty" jsonschema:"Synthesized answer payload for ask"`
 	Meta    Meta       `json:"meta" jsonschema:"Execution telemetry, provider reports, and cost"`
 	Error   *ErrorInfo `json:"error,omitempty" jsonschema:"Structured error details when ok=false"`
 
@@ -80,6 +81,7 @@ func (e *Envelope) Clone() *Envelope {
 			}
 		}
 	}
+	cp.Answer = e.Answer.Clone()
 	cp.Meta = e.Meta.Clone()
 	if e.Error != nil {
 		cp.Error = new(*e.Error)
@@ -135,6 +137,7 @@ type ProviderReport struct {
 	Results   int        `json:"results" jsonschema:"Returned item count"`
 	LatencyMS int64      `json:"latency_ms" jsonschema:"Provider call latency in milliseconds"`
 	Cost      *Cost      `json:"cost,omitempty" jsonschema:"Provider call cost"`
+	Usage     *Usage     `json:"usage,omitempty" jsonschema:"Token and server-side tool usage"`
 	Degraded  []string   `json:"degraded,omitempty" jsonschema:"Emulated or downgraded filter capabilities"`
 	Warnings  []string   `json:"warnings,omitempty" jsonschema:"Non-fatal provider warnings"`
 	Error     *ErrorInfo `json:"error,omitempty" jsonschema:"Provider error details"`
@@ -145,6 +148,7 @@ type ProviderReport struct {
 func (p ProviderReport) Clone() ProviderReport {
 	out := p
 	out.Cost = CloneCost(p.Cost)
+	out.Usage = p.Usage.Clone()
 	if len(p.Degraded) > 0 {
 		out.Degraded = slices.Clone(p.Degraded)
 	}

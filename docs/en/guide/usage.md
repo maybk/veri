@@ -49,7 +49,7 @@ veri doctor --live --yes
 
 | Provider ID | Capabilities | Free Tier | Portal |
 | --- | --- | --- | --- |
-| `deepseek` | Search, Fetch | Paid (¥5 / 1k) | [DeepSeek Platform](https://platform.deepseek.com/api_keys) |
+| `deepseek` | Search, Fetch, Ask | Paid (search/fetch ¥5 / 1k; ask billed per token) | [DeepSeek Platform](https://platform.deepseek.com/api_keys) |
 | `keenable` | Search, Fetch | 100k / month (no card) | [Keenable Console](https://app.keenable.ai/console/api-keys) |
 | `zhihu` | Search | ~5k / day verified (2 separate pools) | [Zhihu Developer Portal](https://developer.zhihu.com/profile) |
 | `exa` | Search, Fetch | $10 / month + $10 signup (no card) | [Exa Dashboard](https://dashboard.exa.ai/api-keys) |
@@ -60,6 +60,11 @@ veri doctor --live --yes
 | `linkup` | Search, Fetch | Topped up to $20 / month (work email, no card) | [Linkup Console](https://app.linkup.so) |
 | `parallel` | Search, Fetch | Up to $80 signup (no card) + $5 / month w/ card | [Parallel Platform](https://platform.parallel.ai) |
 | `firecrawl` | Search, Fetch | 1,000 credits / month (no card, self-hostable) | [Firecrawl Dashboard](https://www.firecrawl.dev/app/api-keys) |
+| `xai` | Ask | Pay-as-you-go | [xAI Console](https://console.x.ai) |
+| `openai` | Ask | Pay-as-you-go | [OpenAI Platform](https://platform.openai.com) |
+| `anthropic` | Ask | Pay-as-you-go | [Anthropic Console](https://console.anthropic.com) |
+
+> Providers listed with **Ask** only are used by opt-in `ask` and do not participate in web search or page fetch.
 
 #### Provider-Specific Notes
 
@@ -68,6 +73,8 @@ veri doctor --live --yes
 | `zhihu` | Copy **Access Secret** from the console and run `veri key set zhihu` to enable both `zhihu` (Zhihu Q&A/articles) and `zhihu_web` (Chinese web) with independent daily pools |
 | `tencent_wsa` | Create a dedicated **WSA service API Key** in the WSA console; do not use Tencent Cloud account `SecretId` / `SecretKey` |
 | `firecrawl` | Self-hosted instances need no API key; point to your instance with `veri config set providers.firecrawl.base_url <url>` |
+| `openai` | Defaults to OpenAI Responses API; also supports `wire_api = "chat_completions"`, `auth_header`, or `web_search_tool = "none"` for Azure APIM, OpenRouter, and compatible gateways |
+| `anthropic` | Generic Anthropic Messages provider; works with official Claude or compatible relays via `base_url`, `auth_header`, `web_search_tool`, and model overrides |
 | `github` (optional) | Not a search provider; used only by `veri fetch` to raise GitHub API hourly rate limits and access authorized private repos via `veri key set github` ([GitHub Tokens](https://github.com/settings/tokens)) |
 
 <details>
@@ -75,7 +82,7 @@ veri doctor --live --yes
 
 | Provider ID | Free Tier & Reference Pricing | Use Cases & Notes |
 | --- | --- | --- |
-| `deepseek` | No free tier; both Search and Fetch are **¥5 / 1,000 successful requests (¥0.005/req)**; failed and empty responses are not billed | Fast primary Chinese/English search and Markdown fetch (100 QPS search / 25 QPS fetch) |
+| `deepseek` | No free tier; both Search and Fetch are **¥5 / 1,000 successful requests (¥0.005/req)**; failed and empty responses are not billed; Ask billed per token | Fast primary Chinese/English search, Markdown fetch, and synthesized answers (100 QPS search / 25 QPS fetch) |
 | `keenable` | **100k requests/month free, no card** (search/fetch count 1 each); overage $4 / 1,000 ($0.004/req) | High-allowance general search and fetch; default policy retains queries and results |
 | `zhihu` / `zhihu_web` | Console quota after identity verification (resets 00:00 daily; community tests show ~5,000/day per independent pool once verified, ~10/day unverified) | One `zhihu` key activates both `zhihu` (site Q&A/articles, included in CN `-F`, prioritized on `-s zhihu.com`) and `zhihu_web` (Chinese web, preferred over site search in `auto`) |
 | `exa` | **$10/month free, no card** (resets 1st of month) + $10 signup bonus; overage `auto` search $7 / 1,000 ($0.007/req; `lite` $0.004, `deep` $0.012), fetch $1 / 1,000 pages ($0.001/page) | English technical docs, semantic search, and PDF/content extraction; returns exact billed cost in responses |
@@ -86,6 +93,9 @@ veri doctor --live --yes
 | `linkup` | **Auto-topped up to $20/month** (work email needs no card; consumer email requires card; ~4,000 `fast` searches; failed/empty not billed); overage `fast`/`standard` $5 / 1,000 ($0.005/req, `deep` $0.05/req), fetch $0.001–$0.01/page | English search, HTML/PDF, and on-demand JS rendering (defaults to `fast` to avoid high-cost `deep`) |
 | `parallel` | **Up to $80 signup credit (no card; tiered by email domain, higher for work/company domains)** plus **$5/month free with card**; overage `turbo`/`fast` search and Extract are $1 / 1,000 ($0.001/req), `basic`/`advanced` $5 / 1,000 ($0.005/req) | English/general search, domain/path prefix filters, and JS/PDF extraction; standard terms allow de-identified data for model training |
 | `firecrawl` | **1,000 credits/month free, no card** (1,000 scrapes or 500 searches; PDF billed per page); open-source self-hosting available | Hard anti-bot bypass, dynamic rendering, and self-hosted extraction (`proxy=auto` at no extra cost) |
+| `xai` | Token and web/X search pay-as-you-go (reports exact billed cost) | Web-grounded answers with web & X search, native domain/handle/date filters, and relay support |
+| `openai` | Token and web search pay-as-you-go (check official or relay console pricing) | Web-grounded answers via Responses API (domain allow/block lists) or Chat Completions for compatible gateways |
+| `anthropic` | Token and web search pay-as-you-go (check official or relay console pricing) | Web-grounded answers; official supports domain and path-prefix filters, and works with Anthropic-compatible relays |
 | `github` (optional) | Public API free without token; token raises hourly limits and unlocks authorized private repos | Structured reader for repos, source line ranges, issues, PRs, discussions, commits, and releases |
 
 > Free tiers and reference prices were verified in 2026-11 and may change at any time; check each provider's console and pricing page. `veri` never hardcodes list prices and tracks cost only when reported by upstream billing or explicitly configured via `price_*`.
@@ -108,6 +118,9 @@ veri key set exa -a
 printf '%s' "$EXA_API_KEY" | veri key set exa
 veri key import .env
 veri key import --from-config
+
+# Store a named encrypted secret for custom_headers (e.g. a gateway token)
+veri key set vault:cf_aig_token
 
 # Remove a stored key, or temporarily disable a configured provider
 veri key unset exa
@@ -141,10 +154,10 @@ veri search "sqlite wal checkpoint" -d content -n 3
 veri search "rust async traits" -p exa
 veri search "rust async traits" -p exa,tavily
 
-# Pass provider-specific options (-o key=value, repeatable; full list in providers.md)
-veri search "raft consensus" -p exa -o exa.search_type=deep
+# Pass provider-specific options (-o key=value, repeatable; single-provider options auto-route without -p)
+veri search "raft consensus" -o exa.search_type=deep
 
-# Concurrent multi-provider RRF fusion (without -p, uses fusion pool or first 3 enabled providers)
+# Concurrent multi-provider RRF fusion (without -p, picks up to 3 enabled providers by query language)
 veri search "raft leader lease" -F
 veri search "raft leader lease" -F -p exa,parallel,brave,tavily
 
@@ -188,11 +201,37 @@ veri cache info
 veri cache clear
 ```
 
+### Synthesized Web Answers (`ask`)
+
+Synthesized answering is off by default; opt in before use:
+
+```bash
+# Enable ask for both CLI and MCP (or toggle individually via ask.cli.enabled / ask.mcp.enabled)
+veri config set ask.enabled true
+
+# Quick cited answer (language-aware failover with numbered citations)
+veri ask "What is new in Go 1.27?"
+
+# Deep reasoning and multi-step research (higher latency and token usage; single-provider -o auto-routes without -p)
+veri ask --depth deep "Compare MCP and A2A protocol designs"
+veri ask --depth deep -o deepseek.effort=max "Analyze Go 1.27 allocator improvements"
+
+# Domain and freshness filters (native when supported; otherwise prompt constraints + citation audit)
+veri ask -s go.dev -t 30d --json "Recent Go security fixes"
+veri ask --strict -s go.dev "Only route to providers with native domain filters"
+
+# Auto-route via provider-specific options (e.g. querying X handles with xAI; narrows to x with native date filtering)
+veri ask -o xai.handles=golang -t 30d "Recent @golang posts"
+
+# Pipe cited URLs into veri fetch to verify primary sources
+veri ask -q --format urls "Go 1.27 release notes" | veri fetch -
+```
+
 ## AI Agent Integration
 
 ### MCP Server
 
-`veri mcp` runs a standard stdio MCP server exposing `web_search` and `web_fetch` with built-in in-process caching.
+`veri mcp` runs a standard stdio MCP server exposing `web_search` and `web_fetch` with built-in in-process caching. To enable `web_ask`, configure at least one answer provider key, run `veri config set ask.enabled true` (or `veri config set ask.mcp.enabled true` for MCP only), and restart your client.
 
 Generate a client-ready JSON snippet:
 
@@ -274,10 +313,10 @@ mise upgrade npm:@maybk/veri        # mise (or mise upgrade github:maybk/veri)
 - **Provider errors, timeouts, or rate limits**: run `veri doctor --live --yes` to diagnose authentication or connectivity. Configuring 2 or more providers enables automatic failover.
 - **Incomplete SPA / JS-rendered or anti-bot pages**: local extraction does not execute browser JavaScript; configure a cloud extractor supporting dynamic rendering (`firecrawl`, `parallel`, `linkup`, `tavily`, or `tinyfish`) so `veri` escalates automatically.
 - **Proxies and transparent proxy (TUN) setups**: honors `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` or explicit `network.proxy` in `config.toml`; auto-detects dual-stack TUN Fake-IP ranges (inspect with `veri doctor` or pin via `network.fake_ip_cidrs`).
-- **Standard exit codes**: `0` success · `1` internal error or failed check · `2` invalid flags/config · `3` missing/invalid key or quota · `4` transient timeout/rate limit · `5` target not found or blocked by security policy · `130` interrupted.
+- **Standard exit codes**: `0` success · `1` internal error or failed check · `2` invalid flags/config · `3` missing/invalid key, disabled feature, or quota · `4` transient timeout/rate limit · `5` target not found or blocked by security policy · `130` interrupted.
 
 ## Further Reading
 
-- [Configuration Guide](./configuration.md): custom routing chains, language-split pools, proxy, TOML schema, environment variables, and security mechanisms.
+- [Configuration Guide](./configuration.md): custom routing chains, `ask` switches, cache, proxy, full TOML schema, environment variables, and security mechanisms.
 - [Providers & Routing Guide](./providers.md): adapter technical matrix, 4 fetch strategies, and `-o key=value` provider options.
 - [Architecture & Directory Layout](../../zh/dev/architecture.md) (Chinese): overall architecture and module boundaries.

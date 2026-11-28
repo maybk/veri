@@ -32,6 +32,7 @@ var flagPlaceholders = map[string]string{
 	"ui-lang":      "<lang>",
 	"count":        "<n>",
 	"detail":       "<level>",
+	"depth":        "<mode>",
 	"provider":     "<list>",
 	"strategy":     "<mode>",
 	"site":         "<domain>",
@@ -103,13 +104,22 @@ func installHelpRenderer(rootCmd *cobra.Command, rt *runtimeEnv) {
 	rootCmd.InitDefaultHelpCmd()
 	rootCmd.InitDefaultCompletionCmd()
 
+	maxAdminOrder := 0
+	for _, sub := range rootCmd.Commands() {
+		if sub.GroupID == groupAdmin && sub.Name() != "completion" {
+			if ord := commandOrder(sub); ord < 1000 && ord > maxAdminOrder {
+				maxAdminOrder = ord
+			}
+		}
+	}
+
 	for _, sub := range rootCmd.Commands() {
 		switch sub.Name() {
 		case "help":
 			sub.Hidden = true
 		case "completion":
 			sub.GroupID = groupAdmin
-			setAnnotation(sub, annOrder, "65")
+			setAnnotation(sub, annOrder, strconv.Itoa(maxAdminOrder+5))
 			sub.Short = rt.cat.T("completion.short")
 			sub.Long = rt.cat.T("completion.short")
 			sub.Example = ""

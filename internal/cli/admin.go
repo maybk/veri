@@ -12,6 +12,7 @@ import (
 	"veri/clikit/i18n"
 	"veri/clikit/term"
 	"veri/internal/app"
+	"veri/internal/config"
 	"veri/internal/core"
 	"veri/internal/render"
 	"veri/internal/spec"
@@ -229,19 +230,40 @@ func newDoctorCmd(rt *runtimeEnv) *cobra.Command {
 					"path", rep.SecretsPath))
 			}
 			if rep.PermWarning {
-				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(formatDoctorPermWarn(rt.cat, rep.ConfigMode, rep.ConfigPath)))
+				headersOnly := len(rep.PlaintextProviders) == 0 && len(rep.PlaintextHeaderKeys) > 0
+				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(formatDoctorPermWarn(rt.cat, rep.ConfigMode, rep.ConfigPath, headersOnly)))
 			} else if len(rep.PlaintextProviders) > 0 {
 				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(rt.cat.T("doctor.plaintext_hint",
 					"providers", strings.Join(rep.PlaintextProviders, ", "))))
 			}
+			if len(rep.PlaintextHeaderKeys) > 0 {
+				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(rt.cat.T("doctor.plaintext_headers_hint",
+					"headers", strings.Join(rep.PlaintextHeaderKeys, ", "))))
+			}
 			if rep.VaultPermWarning {
 				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(formatVaultPermWarn(rt.cat)))
+			}
+			for _, issue := range rep.MissingHeaderRefs {
+				if issue.Kind == config.HeaderRefKindVault {
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(rt.cat.T("doctor.missing_header_vault_warn",
+						"key", issue.ConfigKey, "ref", issue.Ref)))
+				} else {
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(rt.cat.T("doctor.missing_header_env_warn",
+						"key", issue.ConfigKey, "env", issue.Target)))
+				}
 			}
 			if rep.AllowPrivate {
 				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(rt.cat.T("doctor.private_warn")))
 			}
 			if rep.EnabledSearcher == 0 {
-				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(rt.cat.T("doctor.no_searcher_warn")))
+				switch {
+				case rep.EnabledAnswerer == 0:
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Red(rt.cat.T("doctor.no_provider_err")))
+				case !rep.AskCLIEnabled && !rep.AskMCPEnabled:
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Red(rt.cat.T("doctor.no_searcher_ask_disabled_err")))
+				default:
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(rt.cat.T("doctor.no_searcher_ask_only_warn")))
+				}
 			}
 			switch {
 			case rep.DNSError != "":
@@ -294,6 +316,43 @@ func newDoctorCmd(rt *runtimeEnv) *cobra.Command {
 				_, _ = fmt.Fprintln(rt.stdout, "- "+rt.cat.T("doctor.fetch_chain_global", "chain", strings.Join(rep.FetchChainGlobal, " -> ")))
 			} else {
 				_, _ = fmt.Fprintln(rt.stdout, "- "+rt.cat.T("doctor.fetch_chain", "strategy", rep.FetchStrategy, "chain", fetchLabel))
+			}
+			askLabel := noneLabel
+			if len(rep.AskChain) > 0 {
+				askLabel = strings.Join(rep.AskChain, " -> ")
+			}
+			cliAskState := rt.cat.T("table.val.off")
+			if rep.AskCLIEnabled {
+				cliAskState = rt.cat.T("table.val.on")
+			}
+			mcpAskState := rt.cat.T("table.val.off")
+			if rep.AskMCPEnabled {
+				mcpAskState = rt.cat.T("table.val.on")
+			}
+			if len(rep.AskChainGlobal) > 0 {
+				_, _ = fmt.Fprintln(rt.stdout, "- "+rt.cat.T("doctor.ask_chain_split",
+					"cli", cliAskState,
+					"mcp", mcpAskState,
+					"chain", askLabel))
+				_, _ = fmt.Fprintln(rt.stdout, "- "+rt.cat.T("doctor.ask_chain_global",
+					"chain", strings.Join(rep.AskChainGlobal, " -> ")))
+			} else {
+				_, _ = fmt.Fprintln(rt.stdout, "- "+rt.cat.T("doctor.ask_chain",
+					"cli", cliAskState,
+					"mcp", mcpAskState,
+					"chain", askLabel))
+			}
+			if rep.EnabledAnswerer > 0 {
+				switch {
+				case !rep.AskCLIEnabled && !rep.AskMCPEnabled && rep.EnabledSearcher > 0:
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Dim(rt.cat.T("doctor.ask_disabled_hint")))
+				case rep.AskCLIEnabled && !rep.AskMCPEnabled:
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Dim(rt.cat.T("doctor.ask_mcp_disabled_hint")))
+				case !rep.AskCLIEnabled && rep.AskMCPEnabled:
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Dim(rt.cat.T("doctor.ask_cli_disabled_hint")))
+				}
+			} else if rep.AskCLIEnabled || rep.AskMCPEnabled {
+				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Dim(rt.cat.T("doctor.ask_no_provider_hint")))
 			}
 
 			_, _ = fmt.Fprintln(rt.stdout)
@@ -349,7 +408,8 @@ func newDoctorCmd(rt *runtimeEnv) *cobra.Command {
 			if rep.Issues == 0 {
 				_, _ = fmt.Fprintln(rt.stdout, pal.Green(rt.cat.T("doctor.summary_ok",
 					"enabled", strconv.Itoa(rep.EnabledSearcher),
-					"fetchers", strconv.Itoa(rep.EnabledFetcher))))
+					"fetchers", strconv.Itoa(rep.EnabledFetcher),
+					"answerers", strconv.Itoa(rep.EnabledAnswerer))))
 				return nil
 			}
 			_, _ = fmt.Fprintln(rt.stdout, pal.Yellow(rt.cat.T("doctor.summary_issues",
@@ -365,7 +425,7 @@ func newDoctorCmd(rt *runtimeEnv) *cobra.Command {
 }
 
 func doctorExitError(rep app.DoctorReport) error {
-	if rep.EnabledSearcher == 0 {
+	if rep.EnabledSearcher == 0 && (rep.EnabledAnswerer == 0 || (!rep.AskCLIEnabled && !rep.AskMCPEnabled)) {
 		return handledExitError{code: clikit.ExitConfig}
 	}
 	for _, lc := range rep.LiveChecks {

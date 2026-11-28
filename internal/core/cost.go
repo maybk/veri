@@ -12,6 +12,9 @@ import (
 // MicrosUnit 表示 1 货币单位对应的微单位数（1 元 / 1 美元 = 1_000_000 微单位）。
 const MicrosUnit int64 = 1_000_000
 
+// ticksPerMicro 表示上游 10^-10 货币 tick（如 xAI cost_in_usd_ticks）到微单位（10^-6）的换算因子。
+const ticksPerMicro int64 = 10_000
+
 // maxPriceAmount 限定单次配置价格上限，防止微单位转换与累加发生 int64 溢出。
 const maxPriceAmount = 1_000_000.0
 
@@ -38,6 +41,18 @@ func AmountToMicros(amount float64) int64 {
 		return math.MaxInt64
 	}
 	return int64(math.Round(amount * float64(MicrosUnit)))
+}
+
+// TicksToMicrosCeil 将 10^-10 货币单位（如 xAI cost_in_usd_ticks）向上取整换算为整数微单位，防溢出。
+func TicksToMicrosCeil(ticks int64) int64 {
+	if ticks <= 0 {
+		return 0
+	}
+	q := ticks / ticksPerMicro
+	if ticks%ticksPerMicro != 0 {
+		q++
+	}
+	return q
 }
 
 // ParsePriceSpec 解析形如 "CNY:0.005" 或 "USD:0.008" 的单价配置字符串。

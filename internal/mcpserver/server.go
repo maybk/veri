@@ -18,22 +18,30 @@ import (
 	"veri/internal/spec"
 )
 
-// New 构造并注册 web_search 与 web_fetch 工具的 MCP Server 实例。
+// New 构造并注册 web_search、web_fetch 以及按需开启的 web_ask 工具的 MCP Server 实例。
 func New(application *app.App, version string) *mcp.Server {
 	if strings.TrimSpace(version) == "" {
 		version = buildinfo.DefaultDevVersion
 	}
+	cfg := application.Config().Config
+	enabledAnswerers := application.EnabledAnswerers()
+	registerAsk := cfg.Ask.EffectiveMCP() && len(enabledAnswerers) > 0
+
+	instructions := serverInstructions
+	if registerAsk {
+		instructions += serverAskInstructions
+	}
+
 	srv := mcp.NewServer(&mcp.Implementation{
 		Name:    spec.AppName,
 		Version: version,
 	}, &mcp.ServerOptions{
-		Instructions: serverInstructions,
+		Instructions: instructions,
 		Capabilities: &mcp.ServerCapabilities{
 			Tools: &mcp.ToolCapabilities{},
 		},
 	})
 
-	cfg := application.Config().Config
 	annotations := &mcp.ToolAnnotations{
 		ReadOnlyHint:    true,
 		DestructiveHint: new(false),
@@ -72,6 +80,30 @@ func New(application *app.App, version string) *mcp.Server {
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in FetchInput) (*mcp.CallToolResult, FetchOutput, error) {
 		return handleWebFetch(ctx, application, cfg.MCP.TextFormat, in)
 	})
+
+	if registerAsk {
+		askAnnotations := &mcp.ToolAnnotations{
+			ReadOnlyHint:    true,
+			DestructiveHint: new(false),
+			IdempotentHint:  false,
+			OpenWorldHint:   new(true),
+		}
+		askDef := askSchemaDefaults{
+			defaultDepth:      cfg.Ask.Depth,
+			defaultMaxChars:   cfg.MCP.AskMaxChars,
+			defaultXAISources: cfg.Providers.XAI.Sources,
+		}
+		mcp.AddTool(srv, &mcp.Tool{
+			Name:         spec.ToolWebAsk,
+			Title:        toolWebAskTitle,
+			Description:  webAskDescription,
+			Annotations:  askAnnotations,
+			InputSchema:  buildAskInputSchema(askDef, enabledAnswerers),
+			OutputSchema: buildAskOutputSchema(),
+		}, func(ctx context.Context, req *mcp.CallToolRequest, in AskInput) (*mcp.CallToolResult, AskOutput, error) {
+			return handleWebAsk(ctx, req, application, cfg.MCP.TextFormat, in)
+		})
+	}
 
 	return srv
 }
@@ -162,9 +194,9 @@ func handleWebSearch(ctx context.Context, application *app.App, textFormat strin
 			strategy = core.StrategyAuto
 		}
 	}
-	var timeout time.Duration
-	if in.TimeoutMS > 0 {
-		timeout = time.Duration(in.TimeoutMS) * time.Millisecond
+	timeout, tErr := parseMCPTimeoutMS(in.TimeoutMS, maxTimeoutMS)
+	if tErr != nil {
+		return buildSearchErrorResult(application, in.Query, textFormat, tErr)
 	}
 
 	req := &core.SearchRequest{
@@ -236,9 +268,9 @@ func handleWebFetch(ctx context.Context, application *app.App, textFormat string
 	if pErr != nil {
 		return buildFetchErrorResult(application, primaryLabel, textFormat, pErr)
 	}
-	var timeout time.Duration
-	if in.TimeoutMS > 0 {
-		timeout = time.Duration(in.TimeoutMS) * time.Millisecond
+	timeout, tErr := parseMCPTimeoutMS(in.TimeoutMS, maxTimeoutMS)
+	if tErr != nil {
+		return buildFetchErrorResult(application, primaryLabel, textFormat, tErr)
 	}
 	var opts map[string]string
 	if len(in.Options) > 0 || in.Fresh {
@@ -285,7 +317,7 @@ func buildErrorEnvelope(application *app.App, kind, query string, se *core.Error
 	safeErr := application.ScrubCoreError(se)
 	meta := core.Meta{Providers: []core.ProviderReport{}, Cost: []core.Cost{}}
 	switch kind {
-	case spec.KindSearch:
+	case spec.KindSearch, spec.KindAsk:
 		meta.Strategy = string(core.StrategyAuto)
 	case spec.KindFetch:
 		meta.Strategy = string(core.DefaultFetchStrategy)
@@ -322,6 +354,19 @@ func buildToolCallResult[T any](ok bool, out T, text string) (*mcp.CallToolResul
 		res.StructuredContent = out
 	}
 	return res, out, nil
+}
+
+func parseMCPTimeoutMS(ms, maxMS int) (time.Duration, *core.Error) {
+	if ms == 0 {
+		return 0, nil
+	}
+	if ms < 0 {
+		return 0, core.NewError(core.CodeInvalidArgument, "timeout_ms must be >= 0")
+	}
+	if maxMS > 0 && ms > maxMS {
+		return 0, core.NewError(core.CodeInvalidArgument, fmt.Sprintf("timeout_ms %d exceeds maximum %d", ms, maxMS))
+	}
+	return time.Duration(ms) * time.Millisecond, nil
 }
 
 func validateMCPProviders(items []string, wantRole spec.Role) ([]string, *core.Error) {

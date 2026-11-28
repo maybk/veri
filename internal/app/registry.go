@@ -46,6 +46,9 @@ var factories = []Factory{
 	buildLinkup,
 	buildParallel,
 	buildFirecrawl,
+	buildXAI,
+	buildOpenAI,
+	buildAnthropic,
 	buildGitHub,
 	buildLocal,
 }

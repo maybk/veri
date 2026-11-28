@@ -343,7 +343,7 @@ func TestImportKeysFromEnvParsingAndPrecedence(t *testing.T) {
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
 	envContent := "\uFEFF# project shared env file\r\n" +
-		"OPENAI_API_KEY=sk-unrelated-openai-secret\r\n" +
+		"STRIPE_API_KEY=sk_live_unrelated_stripe_secret\r\n" +
 		"export deepseek_api_key=\"sk-ds-first\"\r\n" +
 		"DEEPSEEK_API_KEY=\"sk-ds-override-1111,sk-ds-override-2222\" # inline comment\r\n" +
 		"ZHIHU_ACCESS_SECRET=zh-alias-secret\r\n" +
@@ -362,7 +362,7 @@ func TestImportKeysFromEnvParsingAndPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dry-run env import error: %v", err)
 	}
-	if dryRes.ImportedCount != 5 || !slices.Equal(dryRes.IgnoredKeys, []string{"DATABASE_URL", "OPENAI_API_KEY"}) {
+	if dryRes.ImportedCount != 5 || !slices.Equal(dryRes.IgnoredKeys, []string{"DATABASE_URL", "STRIPE_API_KEY"}) {
 		t.Fatalf("unexpected dry-run env result: %+v", dryRes)
 	}
 

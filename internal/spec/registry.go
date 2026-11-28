@@ -19,6 +19,9 @@ const (
 	ProviderLinkup     = "linkup"
 	ProviderParallel   = "parallel"
 	ProviderFirecrawl  = "firecrawl"
+	ProviderXAI        = "xai"
+	ProviderOpenAI     = "openai"
+	ProviderAnthropic  = "anthropic"
 	ProviderGitHub     = "github"
 	ProviderLocal      = "local"
 )
@@ -27,6 +30,7 @@ const (
 const (
 	HeaderAuthorization = "Authorization"
 	HeaderAPIKey        = "X-API-Key"
+	HeaderAzureAPIKey   = "api-key"
 	HeaderExaAPIKey     = "x-api-key"
 	HeaderBraveToken    = "X-Subscription-Token"
 	AuthBearerPrefix    = "Bearer "
@@ -46,6 +50,9 @@ const (
 	DefaultLinkupBaseURL     = "https://api.linkup.so"
 	DefaultParallelBaseURL   = "https://api.parallel.ai"
 	DefaultFirecrawlBaseURL  = "https://api.firecrawl.dev"
+	DefaultXAIBaseURL        = "https://api.x.ai/v1"
+	DefaultOpenAIBaseURL     = "https://api.openai.com/v1"
+	DefaultAnthropicBaseURL  = "https://api.anthropic.com/v1"
 	DefaultGitHubAPIBaseURL  = "https://api.github.com"
 	DefaultGitHubRawBaseURL  = "https://raw.githubusercontent.com"
 )
@@ -82,6 +89,9 @@ const (
 	EnvLinkupAPIKey        = "LINKUP_API_KEY"
 	EnvParallelAPIKey      = "PARALLEL_API_KEY"
 	EnvFirecrawlAPIKey     = "FIRECRAWL_API_KEY"
+	EnvXAIAPIKey           = "XAI_API_KEY"
+	EnvOpenAIAPIKey        = "OPENAI_API_KEY"
+	EnvAnthropicAPIKey     = "ANTHROPIC_API_KEY"
 	EnvGitHubToken         = "GITHUB_TOKEN"
 	EnvGHTokenAlias        = "GH_TOKEN"
 )
@@ -94,12 +104,14 @@ const (
 	RoleSearch Role = 1 << iota
 	// RoleFetch 表示实现 core.Fetcher。
 	RoleFetch
+	// RoleAsk 表示实现 core.Answerer。
+	RoleAsk
 )
 
 // Has 判断角色集合是否包含指定角色。
 func (r Role) Has(want Role) bool { return want != 0 && r&want == want }
 
-// String 返回逗号分隔的角色名称（如 "search,fetch"）。
+// String 返回逗号分隔的角色名称（如 "search,fetch,ask"）。
 func (r Role) String() string {
 	var parts []string
 	if r.Has(RoleSearch) {
@@ -107,6 +119,9 @@ func (r Role) String() string {
 	}
 	if r.Has(RoleFetch) {
 		parts = append(parts, "fetch")
+	}
+	if r.Has(RoleAsk) {
+		parts = append(parts, "ask")
 	}
 	return strings.Join(parts, ",")
 }
@@ -149,7 +164,7 @@ func (p ProviderInfo) PackageDir() string {
 // Providers 返回全部内置 Provider 的登记表副本（新增 Provider 只需在此追加一行）。
 func Providers() []ProviderInfo {
 	return []ProviderInfo{
-		{Name: ProviderDeepSeek, Roles: RoleSearch | RoleFetch, EnvVars: []string{EnvDeepSeekAPIKey}},
+		{Name: ProviderDeepSeek, Roles: RoleSearch | RoleFetch | RoleAsk, EnvVars: []string{EnvDeepSeekAPIKey}},
 		{Name: ProviderKeenable, Roles: RoleSearch | RoleFetch, EnvVars: []string{EnvKeenableAPIKey}},
 		{Name: ProviderZhihu, Roles: RoleSearch, EnvVars: []string{EnvZhihuAPIKey, EnvZhihuSecretAlias}},
 		{Name: ProviderZhihuWeb, Roles: RoleSearch, EnvVars: []string{EnvZhihuAPIKey, EnvZhihuSecretAlias}, Aliases: []string{"zhihu-web"}, Package: ProviderZhihu, CredentialGroup: ProviderZhihu},
@@ -161,6 +176,9 @@ func Providers() []ProviderInfo {
 		{Name: ProviderLinkup, Roles: RoleSearch | RoleFetch, EnvVars: []string{EnvLinkupAPIKey}},
 		{Name: ProviderParallel, Roles: RoleSearch | RoleFetch, EnvVars: []string{EnvParallelAPIKey}},
 		{Name: ProviderFirecrawl, Roles: RoleSearch | RoleFetch, EnvVars: []string{EnvFirecrawlAPIKey}},
+		{Name: ProviderXAI, Roles: RoleAsk, EnvVars: []string{EnvXAIAPIKey}},
+		{Name: ProviderOpenAI, Roles: RoleAsk, EnvVars: []string{EnvOpenAIAPIKey}},
+		{Name: ProviderAnthropic, Roles: RoleAsk, EnvVars: []string{EnvAnthropicAPIKey}},
 		{Name: ProviderGitHub, Roles: RoleFetch, EnvVars: []string{EnvGitHubToken, EnvGHTokenAlias}},
 		{Name: ProviderLocal, Roles: RoleFetch},
 	}
@@ -255,7 +273,7 @@ func DefaultEnvRef(provider string) string {
 	if len(vars) == 0 {
 		return ""
 	}
-	return "env:" + vars[0]
+	return CredSourceEnvPrefix + vars[0]
 }
 
 // DefaultSearchProviders 返回中文及中英混合查询的默认检索顺序（副本）。
@@ -319,6 +337,27 @@ func DefaultFetchProvidersGlobal() []string {
 		ProviderLinkup,
 		ProviderFirecrawl,
 		ProviderTinyFish,
+		ProviderDeepSeek,
+	}
+}
+
+// DefaultAnswerProviders 返回内置默认综合回答路由链（中文问题优先）的独立副本。
+func DefaultAnswerProviders() []string {
+	return []string{
+		ProviderDeepSeek,
+		ProviderXAI,
+		ProviderOpenAI,
+		ProviderAnthropic,
+	}
+}
+
+// DefaultAnswerProvidersGlobal 返回非中文问题使用的默认综合回答顺序
+// （仅在用户未显式配置 ask.providers 与 ask.providers_global 时生效）。
+func DefaultAnswerProvidersGlobal() []string {
+	return []string{
+		ProviderXAI,
+		ProviderOpenAI,
+		ProviderAnthropic,
 		ProviderDeepSeek,
 	}
 }

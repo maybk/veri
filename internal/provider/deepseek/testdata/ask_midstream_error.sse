@@ -1,0 +1,5 @@
+data: {"id":"ask-miderr-001","object":"chat.completion.chunk","created":1795847400,"model":"deepseek-flash","system_fingerprint":"fp_sanitized","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"ask-miderr-001","object":"chat.completion.chunk","created":1795847400,"model":"deepseek-flash","system_fingerprint":"fp_sanitized","choices":[{"index":0,"delta":{"content":"Generating..."},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"ask-miderr-001","object":"chat.completion.chunk","created":1795847400,"model":"deepseek-flash","system_fingerprint":"fp_sanitized","choices":[],"error":{"type":"api_error","message":"The model failed to generate a complete response. Please retry."},"usage":{"prompt_tokens":800,"completion_tokens":52,"total_tokens":852,"prompt_tokens_details":{"cached_tokens":0},"server_tool_use":{"tool_search":1,"tool_fetch":0,"tool_image_search":0}}}

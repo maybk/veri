@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"runtime"
-	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -196,7 +195,7 @@ func newErrorEnvelope(kind, query string, se *core.Error) *core.Envelope {
 		Cost:      []core.Cost{},
 	}
 	switch kind {
-	case spec.KindSearch:
+	case spec.KindSearch, spec.KindAsk:
 		meta.Strategy = string(core.StrategyAuto)
 	case spec.KindFetch:
 		meta.Strategy = string(core.DefaultFetchStrategy)
@@ -244,6 +243,8 @@ func inferCommandKind(args []string) string {
 		switch lower := strings.ToLower(a); lower {
 		case "fetch":
 			return spec.KindFetch
+		case "ask":
+			return spec.KindAsk
 		case "update":
 			return spec.KindUpdate
 		case "search":
@@ -262,7 +263,7 @@ func inferCommandKind(args []string) string {
 func globalOrRootValueFlag(flag string) bool {
 	switch flag {
 	case "--config", "--ui-lang", "--format", "--timeout",
-		"-n", "--count", "-d", "--detail", "-p", "--provider",
+		"-n", "--count", "-d", "--detail", "--depth", "-p", "--provider",
 		"-s", "--site", "-x", "--exclude-site", "-t", "--freshness",
 		"--lang", "--question", "--max-chars", "-o", "--opt":
 		return true
@@ -348,6 +349,7 @@ func newRootCmd(rt *runtimeEnv) *cobra.Command {
 	addOrderedCommands(cmd,
 		newSearchCmd(rt),
 		newFetchCmd(rt),
+		newAskCmd(rt),
 		newKeyCmd(rt),
 		newConfigCmd(rt),
 		newCacheCmd(rt),
@@ -366,7 +368,7 @@ func newRootCmd(rt *runtimeEnv) *cobra.Command {
 }
 
 func guardRootShorthandArgs(cmd *cobra.Command, args []string) error {
-	if slices.ContainsFunc(args, redact.LooksLikeSecret) {
+	if containsApparentSecret(args) {
 		return core.NewError(core.CodeInvalidArgument, "refusing to send an apparent API key or token as a search query").
 			WithHint("To save an API key, run `veri key set <provider>`.").
 			WithI18n("err.secret_as_query", "hint.secret_as_query")
@@ -423,7 +425,8 @@ func (rt *runtimeEnv) loadApp() (*app.App, error) {
 	}
 	rt.scrubber = redact.NewScrubber(loaded.AllSecrets)
 	if loaded.PermWarning && !rt.flags.quiet {
-		_, _ = fmt.Fprintln(rt.stderr, formatConfigPermNote(rt.cat, loaded.Path))
+		headersOnly := len(loaded.PlaintextProviders) == 0 && len(loaded.PlaintextHeaderKeys) > 0
+		_, _ = fmt.Fprintln(rt.stderr, formatConfigPermNote(rt.cat, loaded.Path, headersOnly))
 	}
 	if loaded.VaultPermWarning && !rt.flags.quiet {
 		_, _ = fmt.Fprintln(rt.stderr, formatVaultPermWarn(rt.cat))
@@ -431,14 +434,26 @@ func (rt *runtimeEnv) loadApp() (*app.App, error) {
 	return app.NewWithStderr(loaded, rt.info.Version, rt.stderr)
 }
 
-func formatConfigPermNote(cat i18n.Catalog, path string) string {
+func formatConfigPermNote(cat i18n.Catalog, path string, headersOnly bool) string {
+	if headersOnly {
+		if runtime.GOOS == "windows" {
+			return cat.T("note.perm_warn_headers_windows", "path", path)
+		}
+		return cat.T("note.perm_warn_headers", "path", path)
+	}
 	if runtime.GOOS == "windows" {
 		return cat.T("note.perm_warn_windows", "path", path)
 	}
 	return cat.T("note.perm_warn", "path", path)
 }
 
-func formatDoctorPermWarn(cat i18n.Catalog, mode, path string) string {
+func formatDoctorPermWarn(cat i18n.Catalog, mode, path string, headersOnly bool) string {
+	if headersOnly {
+		if runtime.GOOS == "windows" {
+			return cat.T("doctor.perm_warn_headers_windows", "path", path)
+		}
+		return cat.T("doctor.perm_warn_headers", "mode", mode, "path", path)
+	}
 	if runtime.GOOS == "windows" {
 		return cat.T("doctor.perm_warn_windows", "path", path)
 	}

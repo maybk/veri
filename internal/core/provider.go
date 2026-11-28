@@ -114,12 +114,6 @@ func ProfileOfFetcher(f Fetcher) FetchProfile {
 	return FetchProfile{}
 }
 
-// Answerer 返回带引用的综合回答。
-type Answerer interface {
-	Provider
-	Ask(ctx context.Context, req *AskRequest) (*AskOutcome, error)
-}
-
 // SearchOutcome 是单个 Searcher 执行一次检索后的原始产出。
 type SearchOutcome struct {
 	Results   []Result
@@ -137,21 +131,4 @@ type FetchOutcome struct {
 	Cost       *Cost
 	RequestID  string
 	Warnings   []string
-}
-
-// AskRequest 定义综合回答请求参数。
-type AskRequest struct {
-	Query     string
-	Depth     string // quick | deep
-	Count     int
-	Providers []string
-}
-
-// AskOutcome 定义综合回答返回结果。
-type AskOutcome struct {
-	Text      string
-	Citations []Result
-	Cost      *Cost
-	RequestID string
-	Warnings  []string
 }

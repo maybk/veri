@@ -1,0 +1,8 @@
+event: response.created
+data: {"sequence_number":0,"type":"response.created","response":{"id":"resp-relay-1","model":"grok-4.3","status":"in_progress"}}
+
+event: response.output_text.delta
+data: {"sequence_number":1,"type":"response.output_text.delta","delta":"Relay summary [[1]](https://go.dev/doc/go1.27) with code:\n```\n[[9]](https://ignored.example.com)\n```\n"}
+
+event: response.completed
+data: {"sequence_number":2,"type":"response.completed","response":{"id":"resp-relay-1","model":"grok-4.3","status":"completed","output":[{"id":"msg_r","type":"message","status":"completed","content":[{"type":"output_text","text":"Relay summary [[1]](https://go.dev/doc/go1.27) with code:\n```\n[[9]](https://ignored.example.com)\n```\n"}]}],"usage":{"input_tokens":300,"output_tokens":50}}}

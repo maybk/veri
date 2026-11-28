@@ -51,8 +51,8 @@ func (r *Router) runFetchSequence(ctx context.Context, req *core.FetchRequest, s
 			if se.Provider == "" {
 				se = se.WithProvider(f.Name())
 			}
-			if f.Name() != spec.ProviderLocal {
-				r.health.recordError(f.Name(), se)
+			if f.Name() != spec.ProviderLocal && !isContextCanceled(ctx, err) {
+				r.health.recordError(spec.RoleFetch, f.Name(), se)
 			}
 			lastErr = se
 			status := core.ProviderStatusError
@@ -65,6 +65,11 @@ func (r *Router) runFetchSequence(ctx context.Context, req *core.FetchRequest, s
 				LatencyMS: latency,
 				Error:     se.ToErrorInfo(),
 			})
+
+			// 调用方主动取消或显式禁止回退（如用户传错厂商扩展参数）时立即终止，绝不落入低质保底或静默跳过。
+			if isContextCanceled(ctx, err) || se.NoFallback {
+				return buildFetchErrorEnvelope(req.URL, policy.strategyLabel, reports, idx > 0, costs, start, se), se
+			}
 
 			// Split-DNS 解析至非公网 IP 被本地 SSRF 守卫拦截时立即终止，严禁向公网云端源转发该内部域名。
 			if core.IsSSRFBlockedHint(se.HintKey) {
@@ -113,7 +118,7 @@ func (r *Router) runFetchSequence(ctx context.Context, req *core.FetchRequest, s
 		}
 
 		if f.Name() != spec.ProviderLocal {
-			r.health.recordSuccess(f.Name())
+			r.health.recordSuccess(spec.RoleFetch, f.Name())
 		}
 
 		if out.Cost != nil {

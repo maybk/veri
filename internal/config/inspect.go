@@ -2,7 +2,9 @@ package config
 
 import (
 	"fmt"
+	"maps"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -80,10 +82,9 @@ func GetValue(loaded *Loaded, rawKey string) (ValueResult, error) {
 // OverridesMap 返回当前 config.toml 中显式定义的脱敏覆盖树（用于 veri config show --overrides --json）。
 func OverridesMap(loaded *Loaded) map[string]any {
 	out := make(map[string]any)
-	forEachOverride(loaded, func(info KeyInfo, val any) {
-		parts := strings.Split(info.Key, ".")
+	insertNested := func(path []string, val any) {
 		cur := out
-		for _, seg := range parts[:len(parts)-1] {
+		for _, seg := range path[:len(path)-1] {
 			next, exists := cur[seg].(map[string]any)
 			if !exists {
 				next = make(map[string]any)
@@ -91,7 +92,13 @@ func OverridesMap(loaded *Loaded) map[string]any {
 			}
 			cur = next
 		}
-		cur[parts[len(parts)-1]] = val
+		cur[path[len(path)-1]] = val
+	}
+	forEachOverride(loaded, func(info KeyInfo, val any) {
+		insertNested(strings.Split(info.Key, "."), val)
+	})
+	forEachCustomHeaderOverride(loaded, func(prov string, hdrs map[string]string) {
+		insertNested([]string{"providers", prov, "custom_headers"}, maps.Clone(hdrs))
 	})
 	return out
 }
@@ -112,6 +119,16 @@ func FormatOverridesTOML(loaded *Loaded) (string, int) {
 		b.WriteString(info.Field + " = " + formatTOMLLiteral(info.Type, val) + "\n")
 		count++
 	})
+	forEachCustomHeaderOverride(loaded, func(prov string, hdrs map[string]string) {
+		if count > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString("[providers." + prov + ".custom_headers]\n")
+		for _, k := range slices.Sorted(maps.Keys(hdrs)) {
+			b.WriteString(formatTOMLKey(k) + " = " + strconv.Quote(hdrs[k]) + "\n")
+			count++
+		}
+	})
 	return b.String(), count
 }
 
@@ -131,8 +148,28 @@ func forEachOverride(loaded *Loaded, fn func(KeyInfo, any)) {
 	}
 }
 
+func forEachCustomHeaderOverride(loaded *Loaded, fn func(prov string, hdrs map[string]string)) {
+	if loaded == nil || len(loaded.DefinedKeys) == 0 {
+		return
+	}
+	fileRedacted := loaded.fileConfig.Redacted(nil)
+	snap := providerCustomHeadersSnapshot(&fileRedacted.Providers)
+	for _, prov := range slices.Sorted(maps.Keys(snap)) {
+		fn(prov, snap[prov])
+	}
+}
+
+func formatTOMLKey(key string) string {
+	if isASCIIIdentifier(key) {
+		return key
+	}
+	return strconv.Quote(key)
+}
+
 func inheritedParentKey(key string) string {
 	switch key {
+	case "ask.cli.enabled", "ask.mcp.enabled":
+		return "ask.enabled"
 	case "cache.cli.enabled", "cache.mcp.enabled":
 		return "cache.enabled"
 	case "cache.cli.fetch_ttl", "cache.mcp.fetch_ttl":

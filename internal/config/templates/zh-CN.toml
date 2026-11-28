@@ -30,6 +30,21 @@
 # respect_robots = false
 # user_agent = "browser"                  # browser | veri | 自定义字符串
 
+# [ask]
+# enabled = false                         # 联网问答总开关（默认关闭；设为 true 同时开启 CLI 与 MCP）
+# providers = ["deepseek", "xai", "openai", "anthropic"] # 默认问答链（中文优先）
+# providers_global = ["xai", "openai", "anthropic", "deepseek"] # 非中文问答链（设 [] 关闭）
+# depth = "quick"                         # quick | deep
+# timeout = "120s"                        # quick 深度整次回答超时
+# deep_timeout = "300s"                   # deep 深度整次回答超时
+# strict_filters = false                  # true 时仅路由原生支持所传过滤条件的回答源
+
+# [ask.cli]
+## enabled = true                         # 可选覆写：仅开关 CLI `veri ask`（未设继承 ask.enabled）
+
+# [ask.mcp]
+## enabled = true                         # 可选覆写：仅开关 MCP `web_ask`（未设继承 ask.enabled）
+
 # [cache]
 # enabled = true                          # 缓存总开关（false 关闭 CLI 与 MCP 全部缓存）
 # dir = ""                                # 磁盘缓存目录（留空使用 ~/.cache/veri）
@@ -54,6 +69,7 @@
 # fetch_max_chars = 30000
 # content_max_chars = 3000                # 单条结果正文上限
 # max_count = 20
+# ask_max_chars = 12000                   # web_ask 单次回答字符预算上限
 
 # [network]
 # proxy = ""                                           # 为空时遵循 HTTPS_PROXY / HTTP_PROXY / NO_PROXY
@@ -68,6 +84,9 @@
 # timeout = "10s"
 # fetch_timeout = "10s"
 # concurrency = 4
+# ask_concurrency = 2                     # ask 独立并发上限（与 search/fetch 隔离）
+## ask_model = "deepseek-flash"           # 可选：覆写联网问答模型名（留空跟随内置默认）
+# deep_effort = "high"                    # deep 深度推理档位：low | high | max
 # weight = 1.0                            # 融合排序权重
 ## price_search = "CNY:0.005"             # 可选：配置参考单价以在响应中估算成本
 ## price_fetch = "CNY:0.005"
@@ -130,6 +149,46 @@
 # max_pdf_pages = 20                      # PDF 最大解析页数上限
 # fetch_timeout = "45s"
 # concurrency = 2
+
+# [providers.xai]
+# api_key = "env:XAI_API_KEY"             # xAI Responses API（联网综合回答，支持官方与兼容中转端点）
+# base_url = "https://api.x.ai/v1"
+# sources = ["web", "x"]                  # web | x（默认同时启用；传 -s 收窄为 web，传 xai.handles 收窄为 x；支持 -o xai.sources 覆写）
+# ask_concurrency = 2
+## quick_model = "grok-4.3"               # 可选：覆写 quick 深度模型（留空跟随内置默认）
+## deep_model = "grok-4.7"                # 可选：覆写 deep 深度模型（留空跟随内置默认）
+## [providers.xai.custom_headers]         # 仅在网关/中转要求额外请求头时配置（支持 vault:<name> 加密库、env:VAR 或明文）
+## X-Title = "veri"
+## cf-aig-authorization = "vault:cf_aig_token"
+
+# [providers.openai]
+# enabled = true                          # OpenAI 联网综合回答源（支持官方与兼容网关/中转）
+# api_key = "env:OPENAI_API_KEY"
+# base_url = "https://api.openai.com/v1"  # 兼容中转示例：https://openrouter.ai/api/v1
+# wire_api = "responses"                  # responses（默认，官方推荐）| chat_completions
+# auth_header = "authorization"           # authorization（默认 Bearer）| api-key（Azure APIM）| x-api-key
+# web_search_tool = "web_search"          # responses: web_search | web_search_preview | none；chat_completions 设 none 可关闭 web_search_options
+# deep_effort = "high"                    # 仅 responses + deep 生效：none（关闭）| low | medium | high
+# ask_concurrency = 2
+## quick_model = "gpt-6-luna"             # 可选：覆写 quick 模型（留空按协议跟随内置默认）
+## deep_model = "gpt-6.2-sol"             # 可选：覆写 deep 模型（chat_completions 留空默认 gpt-5-search-api）
+## [providers.openai.custom_headers]      # 仅在网关/中转要求额外请求头时配置（推荐 veri key set vault:<name> 加密保存）
+## HTTP-Referer = "https://example.com"
+## cf-aig-authorization = "vault:cf_aig_token"
+
+# [providers.anthropic]
+# enabled = true                          # Anthropic 联网综合回答源（支持官方 Claude 与兼容中转端点）
+# api_key = "env:ANTHROPIC_API_KEY"
+# base_url = "https://api.anthropic.com/v1" # 兼容中转示例：https://api.deepseek.com/anthropic/v1
+# auth_header = "x-api-key"               # x-api-key（标准默认）| authorization（仅接受 Bearer 的网关）
+# web_search_tool = "web_search_20250305" # 兼容端点按需覆写（如 DeepSeek 填 "deepseek_web_search"）
+# ask_concurrency = 2
+## quick_model = "claude-haiku-5-5"       # 兼容中转按端点实际模型名覆写（如 "deepseek-flash"）
+## deep_model = "claude-sonnet-5-5"
+## max_uses = 0                           # 0 表示按深度默认（quick=3, deep=10；仅标准 web_search_* 工具生效）
+## deep_thinking_budget = 4096
+## [providers.anthropic.custom_headers]   # 仅在网关/中转要求额外请求头时配置（推荐 veri key set vault:<name> 加密保存）
+## cf-aig-authorization = "vault:cf_aig_token"
 
 # [providers.github]
 # enabled = true

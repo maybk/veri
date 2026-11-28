@@ -23,6 +23,40 @@ func TestMaskSanitizeScrubAndLogger(t *testing.T) {
 	if got := MaskKey("env:MY_API_KEY"); got != "env:MY_API_KEY" {
 		t.Fatalf("MaskKey(env) = %q", got)
 	}
+	if got := MaskKey("vault:cf_aig_token"); got != "vault:cf_aig_token" {
+		t.Fatalf("MaskKey(vault) = %q", got)
+	}
+	if got := MaskKey("vault:bad secret value!"); strings.Contains(got, "bad secret") {
+		t.Fatalf("MaskKey must mask invalid vault ref syntax: %q", got)
+	}
+	if got := MaskSecret("vault:real-secret-value-1234"); strings.Contains(got, "real-secret") {
+		t.Fatalf("MaskSecret must never exempt vault: prefix: %q", got)
+	}
+	if got := MaskSecret("env:real-secret-value-1234"); strings.Contains(got, "real-secret") {
+		t.Fatalf("MaskSecret must never exempt env: prefix: %q", got)
+	}
+	if got := MaskSecret("Basic dXNlcjpwYXNz"); got != "Basic [REDACTED]" {
+		t.Fatalf("MaskSecret(Basic) = %q, want Basic [REDACTED]", got)
+	}
+	if got := MaskSecret("Bearer 12345"); got != "Bearer ****" {
+		t.Fatalf("MaskSecret(short Bearer) = %q, want Bearer ****", got)
+	}
+	if got := MaskSecret("Bearer sk-1234567890abcdef"); got != "Bearer sk-…cdef" {
+		t.Fatalf("MaskSecret(Bearer sk-) = %q", got)
+	}
+	if !LooksLikeSecret("xai-1234567890abcdef") || MaskKey("xai-1234567890abcdef") != "xai-…cdef" {
+		t.Fatalf("expected xai- recognized as secret prefix")
+	}
+	if !IsSensitiveHeader("cf-aig-authorization") || !IsSensitiveHeader("X-Relay-Token") ||
+		IsSensitiveHeader("X-Author") || IsSensitiveHeader("X-Design") || IsSensitiveHeader("X-Bypass-Cache") {
+		t.Fatal("unexpected IsSensitiveHeader classification")
+	}
+	if got := Scrub("leaked vault:real-secret-9999 and env:real-secret-8888", []string{"vault:real-secret-9999", "env:real-secret-8888"}); strings.Contains(got, "real-secret") {
+		t.Fatalf("Scrub failed to mask vault:/env:-prefixed resolved secrets: %q", got)
+	}
+	if vals := SensitiveURLValues("https://u:pwSecret99@example.com/p?token=tokSecret88&q=safe"); len(vals) != 2 {
+		t.Fatalf("SensitiveURLValues = %v, want 2 secrets", vals)
+	}
 
 	// 验证长密钥优先于短前缀密钥遮蔽，且文本内嵌 URL 与 Bearer 均被清洗
 	raw := `Get "https://api.example.com/v1?api_key=secret123&X-Amz-Signature=sig999": sk-abc1234567890123 and Authorization: Bearer tok_supersecret9876`

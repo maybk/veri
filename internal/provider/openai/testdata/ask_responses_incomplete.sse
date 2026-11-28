@@ -1,0 +1,8 @@
+event: response.created
+data: {"type":"response.created","response":{"id":"resp_openai_inc","model":"gpt-6.2-sol","status":"in_progress"}}
+
+event: response.output_text.delta
+data: {"type":"response.output_text.delta","delta":"Partial deep analysis [[1]](https://go.dev/doc/go1.27)"}
+
+event: response.incomplete
+data: {"type":"response.incomplete","response":{"id":"resp_openai_inc","model":"gpt-6.2-sol","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"usage":{"input_tokens":500,"output_tokens":4096}}}

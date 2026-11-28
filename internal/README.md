@@ -11,8 +11,9 @@
 - `urlnorm/`：URL 规范化、追踪参数剥离与多源融合去重键生成。
 - `keypool/`：同厂商多密钥轮询、按状态分级退避冷却与失效隔离。
 - `htmlmd/`：纯 Go HTML DOM 预处理与紧凑 GFM Markdown 渲染。
-- `httpx/`：SSRF 拨号防护、透明代理 TUN Fake-IP 放行、解压体积限制、并发闸门与计费安全重试客户端。
-- `provider/`：各上游检索源与本地/GitHub 网页正文提取器的正交实现集合。
+- `httpx/`：SSRF 拨号防护、透明代理 TUN Fake-IP 放行、解压体积限制、并发闸门、SSE 流式传输与计费安全重试客户端。
+- `llmwire/`：零外部 SDK 的大模型联网回答线协议层，涵盖 Chat Completions、Responses 与 Anthropic Messages 流式状态机及通用引用/错误原语。
+- `provider/`：各上游检索源、联网综合回答源与本地/GitHub 网页正文提取器的正交实现集合。
 - `router/`：链式故障回退、并发 RRF 融合、正文质量闸门升档、过滤条件模拟与字符预算裁剪。
 - `config/`：`~/.config/veri/` 配置加载、TOML 未知键拦截与三级凭据合并。
 - `app/`：显式 Provider 注册装配、CLI 磁盘缓存、MCP 进程内内存缓存、并发请求合并与健康诊断。

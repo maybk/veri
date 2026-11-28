@@ -22,6 +22,7 @@ const (
 	UserAgentBrowserMode   = "browser"
 	DetailDisabledInConfig = "disabled in config"
 	CredSourceEnvPrefix    = "env:"
+	CredSourceVaultPrefix  = "vault:"
 	CredSourceMissing      = "missing"
 	CredSourceOptional     = "optional"
 
@@ -45,6 +46,7 @@ const (
 
 	ToolWebSearch = "web_search"
 	ToolWebFetch  = "web_fetch"
+	ToolWebAsk    = "web_ask"
 )
 
 // UserAgent 生成携带生效版本号的统一出站标识（如 "veri/0.1.0"）。

@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -194,24 +195,6 @@ func validateSecretEnvRef(info KeyInfo, rawVal string) error {
 		WithParam("provider", info.Provider)
 }
 
-func isValidEnvVarName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for i := range len(name) {
-		c := name[i]
-		isLetter := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'
-		isDigit := c >= '0' && c <= '9'
-		if i == 0 && !isLetter {
-			return false
-		}
-		if i > 0 && !isLetter && !isDigit {
-			return false
-		}
-	}
-	return true
-}
-
 func parseTypedInput(info KeyInfo, raw string) (any, error) {
 	trimmed := strings.TrimSpace(raw)
 	switch info.Type {
@@ -301,6 +284,10 @@ func normalizeListKeyValue(key string, items []string) ([]string, error) {
 		return normalizeProviderList(key, items, spec.RoleSearch)
 	case "fetch.providers", "fetch.providers_global":
 		return normalizeProviderList(key, items, spec.RoleFetch)
+	case "ask.providers", "ask.providers_global":
+		return normalizeProviderList(key, items, spec.RoleAsk)
+	case "providers.xai.sources":
+		return normalizeXAISources(key, items)
 	default:
 		return items, nil
 	}
@@ -430,6 +417,16 @@ func verifyUntouchedKeysPreserved(path string, origCfg, candidateCfg Config, ori
 		newVal, _, _ := readConfigEntry(&candidateCfg, entry)
 		if !valuesEqual(entry.info.Type, newVal, origVal) {
 			return manualEditError(entry.info.Key, path, "unexpected value change during edit")
+		}
+	}
+	origHeaders := providerCustomHeadersSnapshot(&origCfg.Providers)
+	newHeaders := providerCustomHeadersSnapshot(&candidateCfg.Providers)
+	if len(origHeaders) != len(newHeaders) {
+		return manualEditError("providers.custom_headers", path, "unexpected custom_headers change during edit")
+	}
+	for prov, origMap := range origHeaders {
+		if !maps.Equal(origMap, newHeaders[prov]) {
+			return manualEditError(fmt.Sprintf("providers.%s.custom_headers", prov), path, "unexpected custom_headers change during edit")
 		}
 	}
 	return nil

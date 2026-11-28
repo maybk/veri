@@ -2,6 +2,7 @@ package spec
 
 import (
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -82,7 +83,7 @@ func TestProviderTableIntegrity(t *testing.T) {
 		}
 	}
 
-	if got := (RoleSearch | RoleFetch).String(); got != "search,fetch" {
+	if got := (RoleSearch | RoleFetch | RoleAsk).String(); got != "search,fetch,ask" {
 		t.Fatalf("Role.String() = %q", got)
 	}
 	if RoleSearch.Has(0) {
@@ -107,6 +108,19 @@ func TestProviderTableIntegrity(t *testing.T) {
 	assertChain("DefaultSearchProvidersGlobal", DefaultSearchProvidersGlobal(), RoleSearch)
 	assertChain("DefaultFetchProviders", DefaultFetchProviders(), RoleFetch)
 	assertChain("DefaultFetchProvidersGlobal", DefaultFetchProvidersGlobal(), RoleFetch)
+	assertChain("DefaultAnswerProviders", DefaultAnswerProviders(), RoleAsk)
+	assertChain("DefaultAnswerProvidersGlobal", DefaultAnswerProvidersGlobal(), RoleAsk)
+
+	allAnswerers := ProvidersWithRole(RoleAsk)
+	if !slices.Equal(slices.Sorted(slices.Values(DefaultAnswerProviders())), slices.Sorted(slices.Values(allAnswerers))) {
+		t.Fatal("DefaultAnswerProviders must cover exactly all RoleAsk providers")
+	}
+	if !slices.Equal(slices.Sorted(slices.Values(DefaultAnswerProviders())), slices.Sorted(slices.Values(DefaultAnswerProvidersGlobal()))) {
+		t.Fatal("DefaultAnswerProvidersGlobal must reorder exactly the same providers as DefaultAnswerProviders")
+	}
+	if DefaultAnswerProviders()[0] != ProviderDeepSeek || DefaultAnswerProvidersGlobal()[0] != ProviderXAI {
+		t.Fatalf("unexpected default ask head providers: cn=%v global=%v", DefaultAnswerProviders(), DefaultAnswerProvidersGlobal())
+	}
 
 	allSearchers := ProvidersWithRole(RoleSearch)
 	if !slices.Equal(slices.Sorted(slices.Values(DefaultSearchProviders())), slices.Sorted(slices.Values(allSearchers))) {
@@ -129,5 +143,32 @@ func TestProviderTableIntegrity(t *testing.T) {
 	}
 	if slices.Contains(DefaultFetchProviders(), ProviderLocal) || slices.Contains(DefaultFetchProviders(), ProviderGitHub) {
 		t.Fatal("default cloud fetch chain must not include local or specialist extractors")
+	}
+
+	// 校验所有登记的扩展参数键均已小写去空白，且归属 Provider 确实拥有对应角色。
+	for key, owner := range optionOwners {
+		if key != strings.ToLower(strings.TrimSpace(key)) {
+			t.Errorf("option key %q must be normalized lowercase without surrounding spaces", key)
+		}
+		p, ok := LookupProvider(owner.Provider)
+		if !ok {
+			t.Errorf("option %q references unknown provider %q", key, owner.Provider)
+			continue
+		}
+		if !p.Roles.Has(owner.Role) {
+			t.Errorf("option %q maps to (%s, %s), but provider does not support that role", key, owner.Provider, owner.Role)
+		}
+	}
+	if owner, ok := LookupOptionOwner(" XAI.SOURCES "); !ok || owner.Provider != ProviderXAI || owner.Role != RoleAsk {
+		t.Fatalf("LookupOptionOwner(xai.sources) = (%+v, %t)", owner, ok)
+	}
+	if owner, ok := LookupOptionOwner("wsa_industry"); !ok || owner.Provider != ProviderTencentWSA || owner.Role != RoleSearch {
+		t.Fatalf("LookupOptionOwner(wsa_industry) = (%+v, %t)", owner, ok)
+	}
+	if _, ok := LookupOptionOwner(OptFetchFresh); ok {
+		t.Fatal("generic option fresh must not belong to a specific provider")
+	}
+	if _, ok := LookupOptionOwner("unknown.key"); ok {
+		t.Fatal("unknown option must return ok=false")
 	}
 }

@@ -53,7 +53,7 @@ veri config path                               # 输出生效的配置文件路�
 
 ## 核心配置字段
 
-### 1. 界面、检索与提取策略
+### 1. 界面、检索、提取与回答策略
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -81,6 +81,15 @@ veri config path                               # 输出生效的配置文件路�
 | `fetch.respect_robots` | `false` | 本地抓取前是否检查并遵循目标站点 `robots.txt` |
 | `fetch.user_agent` | `"browser"` | 本地抓取 User-Agent：`browser`、`veri` 或自定义字符串 |
 | `fetch.max_chars` | `0` | CLI 网页提取默认返回字符上限（`0` 表示返回全文） |
+| `ask.enabled` | `false` | 联网问答总开关（`true` 同时开启 CLI `veri ask` 与 MCP `web_ask`） |
+| `ask.cli.enabled` | 继承 `ask.enabled` | 可选覆写：仅开关 CLI `veri ask` |
+| `ask.mcp.enabled` | 继承 `ask.enabled` | 可选覆写：仅开关 MCP `web_ask` 工具注册（需同时启用至少 1 个回答源） |
+| `ask.providers` | `["deepseek", "xai", "openai", "anthropic"]` | 默认问答链（中文优先；显式配置且未设 `providers_global` 时所有语言统一走此链） |
+| `ask.providers_global` | `["xai", "openai", "anthropic", "deepseek"]` | 非中文问答链（英文、日韩等；设 `[]` 关闭分链） |
+| `ask.depth` | `"quick"` | 默认回答深度：`quick`（快速）或 `deep`（深度思考） |
+| `ask.timeout` | `"120s"` | `quick` 深度单次回答总超时 |
+| `ask.deep_timeout` | `"300s"` | `deep` 深度单次回答总超时 |
+| `ask.strict_filters` | `false` | `true` 时仅选用原生支持当前过滤条件的回答源 |
 
 ### 2. 缓存配置
 
@@ -110,14 +119,23 @@ veri config path                               # 输出生效的配置文件路�
 | `mcp.fetch_max_chars` | `30000` | `web_fetch` 默认字符预算上限 |
 | `mcp.content_max_chars` | `3000` | MCP 检索单条结果 `content` 最大字符数 |
 | `mcp.max_count` | `20` | `web_search` 单次最大返回条数（`1`–`50`） |
+| `mcp.ask_max_chars` | `12000` | `web_ask` 回答正文字符上限（截断时保留完整引用） |
 | `network.proxy` | `""` | 显式 HTTP/SOCKS5 代理地址；为空时遵循 `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` |
 | `network.fake_ip_cidrs` | `["198.18.0.0/15", "2001:2::/48"]` | 透明代理 Fake-IP 静态白名单（仅放行公网域名解析结果） |
 | `network.fake_ip_auto` | `true` | 自动识别未配置的透明代理 Fake-IP 网段（不放行回环、私网、云元数据与内网域名） |
 | `network.allow_private` | `false` | 是否允许本地提取器访问回环或内网地址（默认拦截以防御 SSRF） |
-| `providers.<name>.enabled` | `true` | 是否启用该 Provider（设为 `false` 可单独禁用任意检索或提取源） |
+| `providers.<name>.enabled` | `true` | 是否启用该 Provider（设为 `false` 可单独禁用任意检索、提取或回答源） |
 | `providers.<name>.api_key` | `"env:..."` | 支持 `env:VAR` 引用或明文密钥，多密钥用逗号分隔以启用轮询与分级冷却 |
 | `providers.<name>.timeout` / `fetch_timeout` | 各源默认 | 单次上游搜索/提取超时（搜索默认 `10s`；提取 `deepseek` 默认 `10s`、`firecrawl` 默认 `45s`，其余云端提取源默认 `25s`） |
 | `providers.<name>.concurrency` | `4`（`firecrawl` 为 `2`） | 进程内对该上游的最大并发请求数 |
+| `providers.<name>.ask_concurrency` | `2` | 回答源独立并发上限（与 `search` / `fetch` 隔离） |
+| `providers.deepseek.ask_model` / `deep_effort` | `""` / `"high"` | 覆写 DeepSeek 回答模型与 `deep` 推理档位（`low` / `high` / `max`） |
+| `providers.xai.sources` / `quick_model` / `deep_model` | `["web", "x"]` / `""` / `""` | xAI 默认渠道（`web` / `x`；传 `-s` 收窄为 `web`，传 `xai.handles` 收窄为 `x`）及模型覆写 |
+| `providers.<name>.custom_headers` | `{}` | `xai` / `openai` / `anthropic` 附加请求头，支持 `vault:<name>`（推荐）、`env:VAR` 或明文；禁止覆写保留头与鉴权头 |
+| `providers.openai.wire_api` / `auth_header` / `web_search_tool` | `"responses"` / `"authorization"` / `"web_search"` | OpenAI 协议（`responses` / `chat_completions`）、鉴权头（`authorization` / `api-key` / `x-api-key`）与搜索工具（`web_search` / `web_search_preview` / `none`） |
+| `providers.openai.quick_model` / `deep_model` / `deep_effort` | 按协议默认 / `"high"` | 模型覆写及 `responses` + `deep` 推理档位（`""` / `none` 关闭，`low` / `medium` / `high`） |
+| `providers.anthropic.auth_header` / `web_search_tool` | `"x-api-key"` / `"web_search_20250305"` | 鉴权头（`x-api-key` / `authorization`）与服务端搜索工具名（中转按需覆写） |
+| `providers.anthropic.quick_model` / `deep_model` / `max_uses` / `deep_thinking_budget` | 官方默认 / `0` / `4096` | 模型覆写、单次搜索次数上限（`0` 跟随默认，上限 `50`）与 `deep` 思考预算（`0` 或 `>= 1024`） |
 | `providers.<name>.qps` | `0` | 可选进程内速率限制（`0` 表示不限速） |
 | `providers.<name>.price_*` | `""` | 可选成本估算单价（如 `USD:0.005`、`CNY:0.005`）；未配置且上游未返回账单时不展示费用 |
 
@@ -127,7 +145,7 @@ veri config path                               # 输出生效的配置文件路�
 
 | 变量名 | 别名 | 作用 |
 | --- | --- | --- |
-| `DEEPSEEK_API_KEY` | — | DeepSeek Search / Fetch API 密钥 |
+| `DEEPSEEK_API_KEY` | — | DeepSeek Search / Fetch / 综合回答 API 密钥 |
 | `KEENABLE_API_KEY` | — | Keenable Search / Fetch API 密钥 |
 | `ZHIHU_API_KEY` | `ZHIHU_ACCESS_SECRET` | 知乎开放平台全网 / 站内搜索 Access Secret |
 | `EXA_API_KEY` | — | Exa Search / Contents API 密钥 |
@@ -138,6 +156,9 @@ veri config path                               # 输出生效的配置文件路�
 | `LINKUP_API_KEY` | — | Linkup Search / Fetch API 密钥 |
 | `PARALLEL_API_KEY` | — | Parallel Search / Extract REST API 密钥 |
 | `FIRECRAWL_API_KEY` | — | Firecrawl v2 Scrape / Search API 密钥（非官方自托管 `base_url` 可省略） |
+| `XAI_API_KEY` | — | xAI 综合回答（`web_search` / `x_search`）API 密钥 |
+| `OPENAI_API_KEY` | — | OpenAI 综合回答（官方或兼容网关）API 密钥 |
+| `ANTHROPIC_API_KEY` | — | Anthropic 综合回答（官方 Claude 或兼容中转）API 密钥 |
 | `GITHUB_TOKEN` | `GH_TOKEN` | GitHub REST API 访问令牌（可选，用于提高匿名配额） |
 
 ### 运行与行为覆盖变量
@@ -163,7 +184,7 @@ veri config path                               # 输出生效的配置文件路�
 ## 安全与可靠性机制
 
 1. **SSRF 防护、内网隔离与透明代理兼容**：本地网页抓取在拨号阶段校验目标 IP 并逐跳复验重定向，默认拦截回环、私网、链路本地、云元数据（`169.254.169.254`）与 CGNAT 地址；仅对普通公网域名放行 `network.fake_ip_cidrs` 静态白名单与自动识别的透明代理 Fake-IP 网段，IP 字面量及 `.local` / `.internal` 等内网保留主机名始终拦截。本机与内网目标仅在本地处理，严禁向外部云端提取源转发；GitHub 与各厂商固定 API 端点均阻断 HTTPS 降级、回环跳转与跨源凭据泄露。
-2. **计费安全重试与冷却轮换**：请求发出后若发生读超时或连接中断，客户端禁止自动重放以防重复扣费；仅对明确未扣费的 `408 / 429 / 500 / 502 / 503 / 504` 或池内备用密钥最多重试 1 次，并按限流、欠费、鉴权失败分级冷却隔离。
+2. **计费安全重试与冷却轮换**：请求发出后若发生读超时或连接中断，客户端禁止自动重放以防重复扣费；仅对明确未扣费的 `408 / 429 / 500 / 502 / 503 / 504 / 529` 或池内备用密钥最多重试 1 次，并按限流、欠费、鉴权失败分级冷却隔离。
 3. **全链路凭据脱敏与权限审计**：`veri config show`（含 `--overrides`）、`veri config get`、错误提示与诊断日志自动遮蔽已知密钥、认证头、代理密码与敏感查询参数；`veri config set` 拒绝写入明文 `api_key` / `token`；若含明文密钥的配置文件或凭据库权限过宽（Unix 宽于 `0600` 或 Windows ACL 向非受信任账户开放），启动与 `veri doctor` 均会告警。
 4. **外部网页内容隔离与隐形注入清洗**：MCP 文本输出默认包裹在带单次随机边界标识的 `<untrusted_web_content id="...">` 标签内并转义内嵌同名标签以防伪造提前闭合；同时剥离不可见格式控制符/变体选择符与零可见度 CSS 隐藏节点，降低间接提示注入风险。
 5. **缓存安全边界**：磁盘缓存按 `0700`/`0600` 原子写入且以哈希命名；拒绝缓存内网/回环目标、低质保底页、不完整融合结果与 `Cache-Control: no-store` 响应；GitHub 抓取键按活跃令牌指纹隔离；`veri cache clear` 仅清理受管缓存文件。

@@ -89,7 +89,7 @@ func NewAPIClient(opts Options) (*Client, error) {
 			if err := validateAPIRedirectTarget(req.URL, via); err != nil {
 				return err
 			}
-			stripSensitiveRedirectHeaders(req, via)
+			stripCrossOriginAPIHeaders(req, via)
 			return nil
 		},
 	}
@@ -304,13 +304,7 @@ func safeAddOne(n int64) int64 {
 }
 
 func stripSensitiveRedirectHeaders(req *http.Request, via []*http.Request) {
-	if len(via) == 0 {
-		return
-	}
-	origin := via[0].URL
-	crossOrigin := !strings.EqualFold(origin.Host, req.URL.Host)
-	downgraded := strings.EqualFold(origin.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https")
-	if !crossOrigin && !downgraded {
+	if !isCrossOriginOrDowngradedRedirect(req, via) {
 		return
 	}
 	for k := range req.Header {
@@ -318,6 +312,30 @@ func stripSensitiveRedirectHeaders(req *http.Request, via []*http.Request) {
 			req.Header.Del(k)
 		}
 	}
+}
+
+// stripCrossOriginAPIHeaders 在 API 跨源或协议降级重定向时采用严格白名单，防止任意自定义网关头泄露至第三方主机。
+func stripCrossOriginAPIHeaders(req *http.Request, via []*http.Request) {
+	if !isCrossOriginOrDowngradedRedirect(req, via) {
+		return
+	}
+	for k := range req.Header {
+		switch strings.ToLower(k) {
+		case "accept", "accept-encoding", "accept-language", "cache-control", "content-type", "user-agent", "anthropic-version":
+		default:
+			req.Header.Del(k)
+		}
+	}
+}
+
+func isCrossOriginOrDowngradedRedirect(req *http.Request, via []*http.Request) bool {
+	if len(via) == 0 || via[0].URL == nil || req == nil || req.URL == nil {
+		return false
+	}
+	origin := via[0].URL
+	crossOrigin := !strings.EqualFold(origin.Host, req.URL.Host)
+	downgraded := strings.EqualFold(origin.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https")
+	return crossOrigin || downgraded
 }
 
 func validateAPIRedirectTarget(target *url.URL, via []*http.Request) error {

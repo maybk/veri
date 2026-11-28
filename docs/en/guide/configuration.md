@@ -53,13 +53,13 @@ veri config path                               # Print active config file path
 
 ## Core Configuration Fields
 
-### 1. UI, Search, and Fetch Strategy
+### 1. UI, Search, Fetch, and Ask Strategy
 
 | Field | Default | Description |
 | --- | --- | --- |
 | `ui.lang` | `"auto"` | CLI language: `auto` (OS locale, falls back to English for non-Chinese), `zh`, `en` (accepts standard locales like `zh_CN.UTF-8`) |
 | `search.providers` | `["deepseek", "keenable", "zhihu", "tencent_wsa", "zhihu_web", "brave", "parallel", "exa", "tavily", "linkup", "tinyfish", "firecrawl"]` | Default search chain (Chinese-first; general `auto` prefers web providers and prioritizes single-site providers on matching `-s`; applies to all languages if set without `providers_global`) |
-| `search.providers_global` | `["keenable", "parallel", "exa", "brave", "linkup", "tavily", "deepseek", "tinyfish", "firecrawl", "tencent_wsa", "zhihu_web", "zhihu"]` | Non-Chinese search chain (used for English/CJK/other queries or non-Chinese `--lang`; set `[]` to disable) |
+| `search.providers_global` | `["keenable", "parallel", "exa", "brave", "linkup", "tavily", "deepseek", "tinyfish", "firecrawl", "tencent_wsa", "zhihu_web", "zhihu"]` | Non-Chinese search chain (English/Japanese/Korean/other queries or non-Chinese `--lang`; set `[]` to disable) |
 | `search.fusion_providers` | `[]` | `--fusion` provider pool (empty auto-selects up to 3 independent providers from `search.providers`; applies to all languages when set alone) |
 | `search.fusion_providers_global` | `[]` | Non-Chinese `--fusion` pool (empty auto-selects up to 3 independent web providers from `search.providers_global`; set `[]` to disable) |
 | `search.strategy` | `"auto"` | `auto` (sequential failover) or `fusion` (concurrent RRF fusion) |
@@ -81,6 +81,15 @@ veri config path                               # Print active config file path
 | `fetch.respect_robots` | `false` | Whether local fetch checks and honors target `robots.txt` |
 | `fetch.user_agent` | `"browser"` | Local fetch User-Agent: `browser`, `veri`, or custom string |
 | `fetch.max_chars` | `0` | Default character cap for CLI fetch output (`0` = full text) |
+| `ask.enabled` | `false` | Master switch for `ask` (`true` enables both CLI `veri ask` and MCP `web_ask`) |
+| `ask.cli.enabled` | Inherits `ask.enabled` | Optional override: toggle CLI `veri ask` only |
+| `ask.mcp.enabled` | Inherits `ask.enabled` | Optional override: toggle MCP `web_ask` registration only (requires >= 1 enabled answerer) |
+| `ask.providers` | `["deepseek", "xai", "openai", "anthropic"]` | Default `ask` chain (Chinese-first; applies to all languages if set without `providers_global`) |
+| `ask.providers_global` | `["xai", "openai", "anthropic", "deepseek"]` | Non-Chinese `ask` chain (English/Japanese/Korean/other queries; set `[]` to disable) |
+| `ask.depth` | `"quick"` | Default answer depth: `quick` (fast) or `deep` (in-depth reasoning) |
+| `ask.timeout` | `"120s"` | Overall timeout for `quick` depth answers |
+| `ask.deep_timeout` | `"300s"` | Overall timeout for `deep` depth answers |
+| `ask.strict_filters` | `false` | When `true`, only route to answerers with native filter support |
 
 ### 2. Cache Configuration
 
@@ -110,6 +119,7 @@ Caching is unified under `[cache]`: CLI uses local disk cache; MCP search uses i
 | `mcp.fetch_max_chars` | `30000` | Default character budget for `web_fetch` |
 | `mcp.content_max_chars` | `3000` | Max characters per item `content` in MCP search |
 | `mcp.max_count` | `20` | Max results per `web_search` call (`1`–`50`) |
+| `mcp.ask_max_chars` | `12000` | Character budget for `web_ask` answer text (full citations preserved) |
 | `network.proxy` | `""` | Explicit HTTP/SOCKS5 proxy URL (empty honors `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`) |
 | `network.fake_ip_cidrs` | `["198.18.0.0/15", "2001:2::/48"]` | Static transparent-proxy Fake-IP allowlist (public hostnames only) |
 | `network.fake_ip_auto` | `true` | Auto-detect transparent-proxy Fake-IP ranges (never allows loopback, private, metadata, or internal hostnames) |
@@ -118,6 +128,14 @@ Caching is unified under `[cache]`: CLI uses local disk cache; MCP search uses i
 | `providers.<name>.api_key` | `"env:..."` | `env:VAR` reference or key string; comma-separated keys enable round-robin pooling and tiered cooldown |
 | `providers.<name>.timeout` / `fetch_timeout` | Per-provider | Upstream search/fetch timeout (search default `10s`; fetch default `10s` for `deepseek`, `45s` for `firecrawl`, `25s` for other cloud extractors) |
 | `providers.<name>.concurrency` | `4` (`2` for `firecrawl`) | Max in-process concurrent requests per upstream |
+| `providers.<name>.ask_concurrency` | `2` | Isolated concurrency cap for answer providers (separate from `search` / `fetch`) |
+| `providers.deepseek.ask_model` / `deep_effort` | `""` / `"high"` | Optional DeepSeek answer model override and `deep` reasoning effort (`low` / `high` / `max`) |
+| `providers.xai.sources` / `quick_model` / `deep_model` | `["web", "x"]` / `""` / `""` | Default xAI channels (`web` / `x`; narrows to `web` on `-s`, to `x` on `xai.handles`) and model overrides |
+| `providers.<name>.custom_headers` | `{}` | Extra gateway headers for `xai` / `openai` / `anthropic`; supports `vault:<name>` (recommended), `env:VAR`, or plaintext; blocks reserved and auth headers |
+| `providers.openai.wire_api` / `auth_header` / `web_search_tool` | `"responses"` / `"authorization"` / `"web_search"` | OpenAI protocol (`responses` / `chat_completions`), auth header (`authorization` / `api-key` / `x-api-key`), and search tool (`web_search` / `web_search_preview` / `none`) |
+| `providers.openai.quick_model` / `deep_model` / `deep_effort` | Protocol defaults / `"high"` | Model overrides and `responses` + `deep` reasoning effort (`""` / `none` off, `low` / `medium` / `high`) |
+| `providers.anthropic.auth_header` / `web_search_tool` | `"x-api-key"` / `"web_search_20250305"` | Auth header (`x-api-key` / `authorization`) and server search tool type (override for relays) |
+| `providers.anthropic.quick_model` / `deep_model` / `max_uses` / `deep_thinking_budget` | Official defaults / `0` / `4096` | Model overrides, max searches per request (`0` = depth default, cap `50`), and `deep` thinking budget (`0` or `>= 1024`) |
 | `providers.<name>.qps` | `0` | Optional in-process QPS limiter (`0` = unlimited) |
 | `providers.<name>.price_*` | `""` | Optional unit price for cost estimation (e.g. `USD:0.005`, `CNY:0.005`); omitted when unconfigured and upstream reports no billing |
 
@@ -127,7 +145,7 @@ Caching is unified under `[cache]`: CLI uses local disk cache; MCP search uses i
 
 | Variable | Alias | Purpose |
 | --- | --- | --- |
-| `DEEPSEEK_API_KEY` | — | DeepSeek Search / Fetch API key |
+| `DEEPSEEK_API_KEY` | — | DeepSeek Search / Fetch / Ask API key |
 | `KEENABLE_API_KEY` | — | Keenable Search / Fetch API key |
 | `ZHIHU_API_KEY` | `ZHIHU_ACCESS_SECRET` | Zhihu Open Platform web & site search Access Secret |
 | `EXA_API_KEY` | — | Exa Search / Contents API key |
@@ -138,6 +156,9 @@ Caching is unified under `[cache]`: CLI uses local disk cache; MCP search uses i
 | `LINKUP_API_KEY` | — | Linkup Search / Fetch API key |
 | `PARALLEL_API_KEY` | — | Parallel Search / Extract REST API key |
 | `FIRECRAWL_API_KEY` | — | Firecrawl v2 Scrape / Search API key (optional for self-hosted `base_url`) |
+| `XAI_API_KEY` | — | xAI web & X synthesized answer API key |
+| `OPENAI_API_KEY` | — | OpenAI synthesized answer API key (official or compatible gateways) |
+| `ANTHROPIC_API_KEY` | — | Anthropic synthesized answer API key (official Claude or compatible relays) |
 | `GITHUB_TOKEN` | `GH_TOKEN` | GitHub REST API token (optional; raises anonymous rate limit) |
 
 ### Runtime and Behavior Overrides
@@ -163,7 +184,7 @@ Caching is unified under `[cache]`: CLI uses local disk cache; MCP search uses i
 ## Security and Reliability
 
 1. **SSRF defense, private network isolation, and TUN proxy support**: local fetch validates resolved IPs at dial time and re-validates every redirect hop, blocking loopback, private, link-local, cloud metadata (`169.254.169.254`), and CGNAT ranges by default. Only public hostnames resolving to `network.fake_ip_cidrs` or auto-detected TUN Fake-IP ranges are allowed; literal IPs and internal suffixes (`.local`, `.internal`) stay blocked. Private targets are handled locally only and never forwarded to cloud extractors; fixed provider and GitHub API endpoints block HTTPS downgrade, loopback redirects, and cross-origin credential leaks.
-2. **Billing-safe retries and key-pool cooldown**: read timeouts or dropped connections after request dispatch are never blindly replayed to avoid double billing; at most 1 retry is performed on explicitly unbilled `408 / 429 / 500 / 502 / 503 / 504` responses or when rotating to a healthy backup key, with tiered cooldowns for rate-limit, billing, and auth failures.
+2. **Billing-safe retries and key-pool cooldown**: read timeouts or dropped connections after request dispatch are never blindly replayed to avoid double billing; at most 1 retry is performed on explicitly unbilled `408 / 429 / 500 / 502 / 503 / 504 / 529` responses or when rotating to a healthy backup key, with tiered cooldowns for rate-limit, billing, and auth failures.
 3. **End-to-end redaction and permission auditing**: `veri config show` (including `--overrides`), `veri config get`, error messages, and diagnostic logs automatically mask known secrets, auth headers, proxy credentials, and sensitive query parameters. `veri config set` blocks plaintext `api_key` / `token` writes; overly broad file permissions (wider than `0600` on Unix or exposed Windows ACLs) trigger warnings at startup and in `veri doctor`.
 4. **Untrusted content isolation and invisible-character stripping**: MCP text outputs wrap external pages in per-response randomized `<untrusted_web_content id="...">` boundaries (escaping embedded matching tags) and strip invisible Unicode control/variation characters and hidden zero-visibility CSS nodes to mitigate indirect prompt injection.
 5. **Cache safety boundaries**: disk cache writes atomically with `0700`/`0600` permissions and hashed filenames; refuses to cache private/loopback targets, low-quality fallback pages, partial fusion responses, or `Cache-Control: no-store` responses; GitHub cache keys isolate by active token fingerprint; `veri cache clear` removes managed cache entries only.

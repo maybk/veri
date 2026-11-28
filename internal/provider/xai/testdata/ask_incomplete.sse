@@ -1,0 +1,8 @@
+event: response.created
+data: {"sequence_number":0,"type":"response.created","response":{"id":"resp-xai-inc-1","model":"grok-4.7","status":"in_progress"}}
+
+event: response.output_text.delta
+data: {"sequence_number":1,"type":"response.output_text.delta","delta":"Partial synthesis before limit..."}
+
+event: response.incomplete
+data: {"sequence_number":2,"type":"response.incomplete","response":{"id":"resp-xai-inc-1","model":"grok-4.7","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[{"id":"msg_inc","type":"message","status":"incomplete","content":[{"type":"output_text","text":"Partial synthesis before limit..."}]}],"usage":{"input_tokens":500,"output_tokens":4096,"cost_in_usd_ticks":210000000}}}

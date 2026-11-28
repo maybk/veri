@@ -29,20 +29,33 @@ func buildDeepSeek(loaded *config.Loaded, deps Deps) (core.Provider, ProviderSta
 		return nil, disabledByConfigEntry(spec.ProviderDeepSeek, cred.Source, hostFromURL(cfg.BaseURL)), nil
 	}
 	p, enabled, err := deepseek.New(deepseek.Options{
-		Keys:         cred.Keys,
-		BaseURL:      cfg.BaseURL,
-		Timeout:      cfg.Timeout.Duration,
-		FetchTimeout: cfg.FetchTimeout.Duration,
-		Concurrency:  cfg.Concurrency,
-		QPS:          cfg.QPS,
-		PriceSearch:  cfg.PriceSearch,
-		PriceFetch:   cfg.PriceFetch,
+		Keys:              cred.Keys,
+		BaseURL:           cfg.BaseURL,
+		Timeout:           cfg.Timeout.Duration,
+		FetchTimeout:      cfg.FetchTimeout.Duration,
+		AnswerTimeout:     loaded.Config.Ask.Timeout.Duration,
+		AnswerDeepTimeout: loaded.Config.Ask.DeepTimeout.Duration,
+		Concurrency:       cfg.Concurrency,
+		AnswerConcurrency: cfg.AskConcurrency,
+		QPS:               cfg.QPS,
+		PriceSearch:       cfg.PriceSearch,
+		PriceFetch:        cfg.PriceFetch,
+		AnswerModel:       cfg.AskModel,
+		DeepEffort:        cfg.DeepEffort,
 	}, deps.APIClient)
 	if err != nil {
 		return nil, ProviderStatus{}, err
 	}
 	timeout := formatProviderTimeout(cfg.Timeout.Duration, cfg.FetchTimeout.Duration)
-	details := fmt.Sprintf("concurrency=%d", cfg.Concurrency)
+	conc := cfg.Concurrency
+	if conc <= 0 {
+		conc = spec.DefaultProviderConcurrency
+	}
+	details := fmt.Sprintf("concurrency=%d, ask_conc=%d, deep_effort=%s",
+		conc,
+		effectiveAskConcurrency(cfg.AskConcurrency),
+		textnorm.FirstNonEmpty(cfg.DeepEffort, spec.DeepSeekEffortHigh),
+	)
 	return p, statusEntry(spec.ProviderDeepSeek, enabled, cred.Source, hostFromURL(cfg.BaseURL), timeout, details), nil
 }
 

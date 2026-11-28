@@ -256,7 +256,7 @@ func TestFusionStragglerCancelDoesNotDegradeHealthAndNormalizesOptions(t *testin
 			t.Fatalf("expected partial fusion success on straggler grace cancel, got env=%+v err=%v", env, err)
 		}
 	}
-	if r.health.isDegraded(spec.ProviderExa, time.Now()) {
+	if r.health.isDegraded(spec.RoleSearch, spec.ProviderExa, time.Now()) {
 		t.Fatal("straggler grace cancel must not degrade healthy slow provider in circuit breaker")
 	}
 	// 验证路由入口已将大小写/空白 Options 键归一化后透传至底层 Provider

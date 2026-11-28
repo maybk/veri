@@ -1,0 +1,14 @@
+event: response.created
+data: {"sequence_number":0,"type":"response.created","response":{"id":"resp-xai-x-1","model":"grok-4.3","status":"in_progress","store":false}}
+
+event: response.custom_tool_call_input.done
+data: {"sequence_number":1,"type":"response.custom_tool_call_input.done","input":"{\"query\":\"from:golang\",\"limit\":\"5\"}"}
+
+event: response.output_item.done
+data: {"sequence_number":2,"type":"response.output_item.done","item":{"id":"ctc_1","type":"custom_tool_call","name":"x_keyword_search","input":"{\"query\":\"from:golang\",\"limit\":\"5\"}","status":"completed"}}
+
+event: response.output_text.delta
+data: {"sequence_number":3,"type":"response.output_text.delta","delta":"@golang announced Go 1.27.4.[[1]](https://x.com/golang/status/2120259262182219988)"}
+
+event: response.completed
+data: {"sequence_number":4,"type":"response.completed","response":{"id":"resp-xai-x-1","model":"grok-4.3","status":"completed","store":false,"output":[{"id":"msg_x","type":"message","status":"completed","content":[{"type":"output_text","text":"@golang announced Go 1.27.4.[[1]](https://x.com/golang/status/2120259262182219988)","annotations":[{"type":"url_citation","url":"https://x.com/golang/status/2120259262182219988","start_index":28,"end_index":82,"title":"1"}]}]}],"usage":{"input_tokens":900,"output_tokens":180,"output_tokens_details":{"reasoning_tokens":60},"cost_in_usd_ticks":125000000,"server_side_tool_usage_details":{"web_search_calls":0,"x_search_calls":1,"x_posts_fetched":5}}}}

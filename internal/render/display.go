@@ -10,13 +10,17 @@ import (
 
 // displayResultTitle 返回检索结果的展示标题，按 Title -> Site -> URL 主机名 -> URL 依次回退，消除上游空标题导致的残缺渲染。
 func displayResultTitle(r core.Result) string {
-	if t := strings.TrimSpace(r.Title); t != "" {
+	return displayTitle(r.Title, r.Site, r.URL)
+}
+
+func displayTitle(title, site, rawURL string) string {
+	if t := strings.TrimSpace(title); t != "" {
 		return t
 	}
-	if s := strings.TrimSpace(r.Site); s != "" {
+	if s := strings.TrimSpace(site); s != "" {
 		return s
 	}
-	if raw := strings.TrimSpace(r.URL); raw != "" {
+	if raw := strings.TrimSpace(rawURL); raw != "" {
 		if u, err := url.Parse(raw); err == nil && u.Host != "" {
 			return u.Host
 		}

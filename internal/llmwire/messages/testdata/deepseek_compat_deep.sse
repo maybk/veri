@@ -1,0 +1,56 @@
+event: message_start
+data: {"type":"message_start","message":{"id":"ds-msg-1","type":"message","role":"assistant","model":"deepseek-flash","content":[],"stop_reason":null,"usage":{"input_tokens":46,"cache_creation_input_tokens":0,"cache_read_input_tokens":0,"output_tokens":0}}}
+
+event: content_block_start
+data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":"","signature":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"Verify Go release history."}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta","signature":"sig-1"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":0}
+
+event: content_block_start
+data: {"type":"content_block_start","index":1,"content_block":{"type":"server_tool_use","id":"srvtoolu_ds_01","name":"deepseek_web_search","input":{"action":"search","queries":["Go 1.27 release","site:go.dev"]},"kind":"deep_search"}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":1}
+
+event: content_block_start
+data: {"type":"content_block_start","index":2,"content_block":{"type":"web_search_tool_result","tool_use_id":"srvtoolu_ds_01","content":[{"type":"web_search_result","title":"Go Versions","url":"https://pkg.go.dev/internal/gover","page_age":null,"snippet":"go1.27.4 Nov 10, 2026","site_name":"Go Packages"},{"type":"web_search_result","title":"Release History","url":"https://go.dev/doc/devel/release","page_age":"2026-11-10T16:00:00+00:00","snippet":"Go 1.27.4 release","site_name":"The Go Programming Language"},{"type":"web_search_result","title":"Go Blog","url":"https://go.dev/blog/","page_age":"2026-11-01T00:00:00Z","snippet":"Blog archive","site_name":"The Go Programming Language"}]}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":2}
+
+event: content_block_start
+data: {"type":"content_block_start","index":3,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":3,"delta":{"type":"text_delta","text":"The latest stable Go version is **Go 1.27.4**, released on November 10, 2026 "}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":3,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","url":"https://pkg.go.dev/internal/gover","title":"Go Versions","cited_text":"go1.27.4 Nov 10, 2026"}}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":3,"delta":{"type":"citations_delta","citation":{"type":"web_search_result_location","url":"https://go.dev/doc/devel/release","title":"Release History","cited_text":"Go 1.27.4"}}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":3}
+
+event: content_block_start
+data: {"type":"content_block_start","index":4,"content_block":{"type":"text","text":""}}
+
+event: content_block_delta
+data: {"type":"content_block_delta","index":4,"delta":{"type":"text_delta","text":". This is a minor revision."}}
+
+event: content_block_stop
+data: {"type":"content_block_stop","index":4}
+
+event: message_delta
+data: {"type":"message_delta","delta":{"stop_reason":"end_turn","stop_sequence":null},"usage":{"input_tokens":4997,"cache_creation_input_tokens":0,"cache_read_input_tokens":3200,"output_tokens":391,"server_tool_use":{"web_search_requests":1,"web_fetch_requests":0,"tool_search":1,"tool_fetch":0},"output_tokens_details":{"thinking_tokens":110}}}
+
+event: message_stop
+data: {"type":"message_stop"}

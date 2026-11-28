@@ -1,11 +1,7 @@
 package httpx
 
 import (
-	"bytes"
 	"context"
-	"encoding/json/v2"
-	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -49,39 +45,25 @@ func (c *Client) DoJSON(ctx context.Context, pool *keypool.Pool, gate *Gate, spe
 	}
 	defer release()
 
-	var bodyBytes []byte
-	if spec.Body != nil {
-		encoded, encErr := json.Marshal(spec.Body)
-		if encErr != nil {
-			return nil, core.WrapError(core.CodeInternal, "failed to marshal request JSON", encErr).WithProvider(spec.ProviderName)
-		}
-		bodyBytes = encoded
+	bodyBytes, err := marshalRequestBody(spec.ProviderName, spec.Body)
+	if err != nil {
+		return nil, err
 	}
 
 	requireKey := spec.AuthHeader != ""
-	if requireKey && (pool == nil || pool.Size() == 0) {
-		return nil, core.NewError(core.CodeAuthFailed, fmt.Sprintf("missing API key for %s", spec.ProviderName)).
-			WithProvider(spec.ProviderName)
+	if err := validateKeyPool(spec.ProviderName, pool, requireKey); err != nil {
+		return nil, err
 	}
 
 	excludeKeyID := -1
 	var pendingLease *keypool.Lease
 	for attempt := range 2 {
-		var lease keypool.Lease
-		if requireKey {
-			if pendingLease != nil {
-				lease = *pendingLease
-				pendingLease = nil
-			} else {
-				var ok bool
-				lease, ok = pool.Acquire(excludeKeyID)
-				if !ok {
-					if attempt > 0 {
-						break
-					}
-					return nil, exhaustedKeyPoolError(spec.ProviderName, pool.DiagnoseExhaustion())
-				}
+		lease, ok := acquireAttemptKey(pool, requireKey, attempt, excludeKeyID, &pendingLease)
+		if !ok {
+			if attempt > 0 {
+				break
 			}
+			return nil, exhaustedKeyPoolError(spec.ProviderName, pool.DiagnoseExhaustion())
 		}
 
 		reqCtx := ctx
@@ -90,27 +72,23 @@ func (c *Client) DoJSON(ctx context.Context, pool *keypool.Pool, gate *Gate, spe
 			reqCtx, cancel = context.WithTimeout(ctx, spec.Timeout)
 		}
 
-		var bodyReader io.Reader
-		if bodyBytes != nil {
-			bodyReader = bytes.NewReader(bodyBytes)
-		}
-		httpReq, reqErr := http.NewRequestWithContext(reqCtx, spec.Method, spec.URL, bodyReader)
+		httpReq, reqErr := buildAPIRequest(
+			reqCtx,
+			spec.ProviderName,
+			spec.Method,
+			spec.URL,
+			bodyBytes,
+			"application/json",
+			spec.Headers,
+			spec.AuthHeader,
+			spec.AuthPrefix,
+			lease.Value,
+		)
 		if reqErr != nil {
 			if cancel != nil {
 				cancel()
 			}
-			return nil, core.WrapError(core.CodeInvalidArgument, "failed to create HTTP request", reqErr).WithProvider(spec.ProviderName)
-		}
-
-		if bodyBytes != nil {
-			httpReq.Header.Set("Content-Type", "application/json")
-		}
-		httpReq.Header.Set("Accept", "application/json")
-		for k, v := range spec.Headers {
-			httpReq.Header.Set(k, v)
-		}
-		if requireKey {
-			httpReq.Header.Set(spec.AuthHeader, spec.AuthPrefix+lease.Value)
+			return nil, reqErr
 		}
 
 		resp, doErr := c.Do(httpReq)
@@ -148,59 +126,23 @@ func (c *Client) DoJSON(ctx context.Context, pool *keypool.Pool, gate *Gate, spe
 					RequestID:  reqID,
 				}, nil
 			}
+			classified = classified.WithProvider(spec.ProviderName).WithStatus(resp.StatusCode)
 		} else {
-			if spec.ClassifyErr != nil {
-				classified = spec.ClassifyErr(resp.StatusCode, resp.Header, respBody)
-			}
-			if classified == nil {
-				classified = ClassifyHTTPError(spec.ProviderName, resp.StatusCode, respBody)
-			}
+			classified = classifyErrorResponse(spec.ProviderName, resp.StatusCode, resp.Header, respBody, spec.ClassifyErr)
 		}
-		classified = classified.WithProvider(spec.ProviderName).WithStatus(resp.StatusCode)
 
 		now := time.Now()
 		retryAfter := ParseRetryAfter(resp.Header.Get("Retry-After"), now)
-		if requireKey {
-			switch classified.Code {
-			case core.CodeRateLimited:
-				pool.ReportRateLimited(lease.ID, retryAfter)
-			case core.CodeInsufficientBalance:
-				pool.ReportInsufficientBalance(lease.ID)
-			case core.CodeAuthFailed:
-				pool.ReportAuthFailed(lease.ID)
-			}
-		}
+		reportKeyFailure(pool, requireKey, lease.ID, classified.Code, retryAfter)
 
 		if attempt == 0 {
-			// 存在同池其他可用 Key 时立即切换备用 Key 重试 1 次，不重复拨动游标。
-			if requireKey && pool.Size() > 1 &&
-				(classified.Code == core.CodeRateLimited || classified.Code == core.CodeInsufficientBalance || classified.Code == core.CodeAuthFailed) {
-				excludeKeyID = lease.ID
-				if nextLease, hasOther := pool.Acquire(excludeKeyID); hasOther {
-					pendingLease = &nextLease
-					if c.logger != nil {
-						c.logger.DebugContext(ctx, "provider_key_failover", "provider", spec.ProviderName, "code", string(classified.Code))
-					}
-					continue
-				}
-			}
-			// 上游显式要求长冷却（超出单次重试等待封顶）或单 Key 无短 Retry-After 提示时直接返回交由路由层回退。
-			if classified.Code == core.CodeRateLimited && (retryAfter > maxRetryWait || (requireKey && retryAfter <= 0)) {
-				return nil, classified
-			}
-			// 仅对上游明确未扣费且分类为可重试的瞬时状态码重试最多 1 次（防止 HTTP 429 承载余额耗尽等终止性业务错误时被误重放）。
-			if classified.Retryable && ShouldRetryStatus(resp.StatusCode) {
-				delay := RetryDelay(resp.Header.Get("Retry-After"), now)
-				if classified.Code == core.CodeRateLimited && retryAfter > 0 {
-					delay = min(retryAfter, maxRetryWait) + 5*time.Millisecond
-				}
-				if c.logger != nil {
-					c.logger.DebugContext(ctx, "provider_retry", "provider", spec.ProviderName, "status", resp.StatusCode, "delay_ms", delay.Milliseconds())
-				}
-				if sleepErr := SleepContext(ctx, delay); sleepErr != nil {
-					return nil, classified
-				}
-				excludeKeyID = -1
+			nextLease, nextExclude, shouldRetry := decideRetryOnce(
+				ctx, c.logger, pool, requireKey, lease.ID,
+				spec.ProviderName, resp.StatusCode, resp.Header, classified, retryAfter, now,
+			)
+			if shouldRetry {
+				pendingLease = nextLease
+				excludeKeyID = nextExclude
 				continue
 			}
 		}
@@ -243,29 +185,6 @@ func ClassifyHTTPErrorWithMessage(providerName string, status int, message strin
 		return core.NewError(core.CodeUpstreamUnavailable, snippet).WithProvider(providerName).WithStatus(status)
 	default:
 		return core.NewError(core.CodeUpstreamBadResponse, snippet).WithProvider(providerName).WithStatus(status)
-	}
-}
-
-func extractRequestID(h http.Header) string {
-	for _, k := range []string{"X-Request-Id", "X-Request-ID", "Request-Id", "X-Trace-Id"} {
-		if v := strings.TrimSpace(h.Get(k)); v != "" {
-			return v
-		}
-	}
-	return ""
-}
-
-func exhaustedKeyPoolError(providerName string, reason keypool.ExhaustReason) *core.Error {
-	switch reason {
-	case keypool.ExhaustAuthFailed, keypool.ExhaustEmpty:
-		return core.NewError(core.CodeAuthFailed, fmt.Sprintf("all API keys for %s failed authentication", providerName)).
-			WithProvider(providerName)
-	case keypool.ExhaustBalance:
-		return core.NewError(core.CodeInsufficientBalance, fmt.Sprintf("API key balance or quota exhausted for %s (in cooldown)", providerName)).
-			WithProvider(providerName)
-	default:
-		return core.NewError(core.CodeRateLimited, fmt.Sprintf("all API keys for %s are rate-limited and cooling down", providerName)).
-			WithProvider(providerName)
 	}
 }
 

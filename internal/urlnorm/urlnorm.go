@@ -32,6 +32,7 @@ var trackingParams = map[string]struct{}{
 	"mkt_tok":      {},
 	"share_source": {},
 	"vd_source":    {},
+	"trk":          {},
 }
 
 func isTrackingParam(key string) bool {

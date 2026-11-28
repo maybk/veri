@@ -258,6 +258,18 @@ func sharedOutputDefs() map[string]any {
 				"status":    map[string]any{"type": "integer"},
 			},
 		},
+		"Usage": map[string]any{
+			"type":                 "object",
+			"additionalProperties": false,
+			"required":             []string{"input_tokens", "output_tokens"},
+			"properties": map[string]any{
+				"input_tokens":     map[string]any{"type": "integer"},
+				"output_tokens":    map[string]any{"type": "integer"},
+				"cached_tokens":    map[string]any{"type": "integer"},
+				"reasoning_tokens": map[string]any{"type": "integer"},
+				"tool_calls":       map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "integer"}},
+			},
+		},
 		"ProviderReport": map[string]any{
 			"type":                 "object",
 			"additionalProperties": false,
@@ -268,6 +280,7 @@ func sharedOutputDefs() map[string]any {
 				"results":    map[string]any{"type": "integer"},
 				"latency_ms": map[string]any{"type": "integer"},
 				"cost":       map[string]any{"$ref": "#/$defs/Cost"},
+				"usage":      map[string]any{"$ref": "#/$defs/Usage"},
 				"degraded":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 				"warnings":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
 				"error":      map[string]any{"$ref": "#/$defs/ErrorInfo"},

@@ -1,0 +1,3 @@
+data: {"id":"ask-trunc-001","object":"chat.completion.chunk","created":1795847400,"model":"deepseek-flash","system_fingerprint":"fp_sanitized","choices":[{"index":0,"delta":{"role":"assistant","content":""},"logprobs":null,"finish_reason":null}]}
+
+data: {"id":"ask-trunc-001","object":"chat.completion.chunk","created":1795847400,"model":"deepseek-flash","system_fingerprint":"fp_sanitized","choices":[{"index":0,"delta":{"content":"Halfway response before premature EOF"},"logprobs":null,"finish_reason":null}]}

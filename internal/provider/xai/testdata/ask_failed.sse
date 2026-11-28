@@ -1,0 +1,5 @@
+event: response.created
+data: {"sequence_number":0,"type":"response.created","response":{"id":"resp-xai-fail-1","model":"grok-4.3","status":"in_progress"}}
+
+event: response.failed
+data: {"sequence_number":1,"type":"response.failed","response":{"id":"resp-xai-fail-1","model":"grok-4.3","status":"failed","error":{"code":"server_error","message":"upstream inference error"},"usage":{"input_tokens":200,"output_tokens":10}}}

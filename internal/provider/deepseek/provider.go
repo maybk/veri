@@ -1,6 +1,8 @@
 package deepseek
 
 import (
+	"fmt"
+	"strings"
 	"time"
 
 	"veri/internal/core"
@@ -9,28 +11,41 @@ import (
 	"veri/internal/spec"
 )
 
-// Options 配置 DeepSeek 适配器实例参数。
+// Options 配置 DeepSeek 适配器实例参数（涵盖 Search、Fetch 与独立隔离的 Ask 资源）。
 type Options struct {
-	Keys         []string
-	BaseURL      string
-	Timeout      time.Duration
-	FetchTimeout time.Duration
-	Concurrency  int
-	QPS          float64
-	PriceSearch  string
-	PriceFetch   string
+	Keys              []string
+	BaseURL           string
+	Timeout           time.Duration
+	FetchTimeout      time.Duration
+	AnswerTimeout     time.Duration
+	AnswerDeepTimeout time.Duration
+	Concurrency       int
+	AnswerConcurrency int
+	QPS               float64
+	PriceSearch       string
+	PriceFetch        string
+	AnswerModel       string
+	DeepEffort        string
 }
 
-// Provider 同时实现 core.Searcher 与 core.Fetcher。
+// Provider 同时实现 core.Searcher、core.Fetcher 与 core.Answerer。
+// 检索/提取与回答共用密钥集合，但各自持有独立 keypool.Pool 与 httpx.Gate，防止模型侧 429 冻结检索链路。
 type Provider struct {
-	baseURL      string
-	timeout      time.Duration
-	fetchTimeout time.Duration
-	client       *httpx.Client
-	pool         *keypool.Pool
-	gate         *httpx.Gate
-	searchCost   *core.Cost
-	fetchCost    *core.Cost
+	baseURL           string
+	timeout           time.Duration
+	fetchTimeout      time.Duration
+	answerTimeout     time.Duration
+	answerDeepTimeout time.Duration
+	answerModel       string
+	deepEffort        string
+	client            *httpx.Client
+	pool              *keypool.Pool
+	gate              *httpx.Gate
+	askPool           *keypool.Pool
+	askGate           *httpx.Gate
+	searchCost        *core.Cost
+	fetchCost         *core.Cost
+	nowFn             func() time.Time
 }
 
 // New 构造 DeepSeek Provider；若未配置密钥则返回 (nil, false, nil)。
@@ -53,6 +68,11 @@ func New(opts Options, client *httpx.Client) (*Provider, bool, error) {
 		return nil, false, err
 	}
 
+	effort, err := normalizeDeepEffort(opts.DeepEffort)
+	if err != nil {
+		return nil, false, err
+	}
+
 	timeout := opts.Timeout
 	if timeout <= 0 {
 		timeout = DefaultSearchTimeout
@@ -61,20 +81,43 @@ func New(opts Options, client *httpx.Client) (*Provider, bool, error) {
 	if fetchTimeout <= 0 {
 		fetchTimeout = DefaultFetchTimeout
 	}
+	answerTimeout := opts.AnswerTimeout
+	if answerTimeout <= 0 {
+		answerTimeout = DefaultAnswerTimeout
+	}
+	answerDeepTimeout := opts.AnswerDeepTimeout
+	if answerDeepTimeout <= 0 {
+		answerDeepTimeout = DefaultAnswerDeepTimeout
+	}
 	conc := opts.Concurrency
 	if conc <= 0 {
 		conc = DefaultConcurrency
 	}
+	askConc := opts.AnswerConcurrency
+	if askConc <= 0 {
+		askConc = DefaultAnswerConcurrency
+	}
+	answerModel := strings.TrimSpace(opts.AnswerModel)
+	if answerModel == "" {
+		answerModel = DefaultAnswerModel
+	}
 
 	return &Provider{
-		baseURL:      base,
-		timeout:      timeout,
-		fetchTimeout: fetchTimeout,
-		client:       client,
-		pool:         pool,
-		gate:         httpx.NewGate(conc, opts.QPS),
-		searchCost:   sCost,
-		fetchCost:    fCost,
+		baseURL:           base,
+		timeout:           timeout,
+		fetchTimeout:      fetchTimeout,
+		answerTimeout:     answerTimeout,
+		answerDeepTimeout: answerDeepTimeout,
+		answerModel:       answerModel,
+		deepEffort:        effort,
+		client:            client,
+		pool:              pool,
+		gate:              httpx.NewGate(conc, opts.QPS),
+		askPool:           keypool.New(opts.Keys...),
+		askGate:           httpx.NewGate(askConc, 0),
+		searchCost:        sCost,
+		fetchCost:         fCost,
+		nowFn:             time.Now,
 	}, true, nil
 }
 
@@ -95,5 +138,29 @@ func (p *Provider) Capabilities() core.Capabilities {
 		Lang:          false,
 		Content:       core.ContentFree,
 		Question:      true,
+	}
+}
+
+// AnswerCapabilities 声明 DeepSeek 联网回答的原生过滤与引用元数据能力。
+// deepseek_web_search 不支持原生域名与时间过滤，但返回的来源携带发布时间供路由层核查。
+func (p *Provider) AnswerCapabilities(_ *core.AskRequest) (core.AnswerCaps, error) {
+	return core.AnswerCaps{
+		Freshness:      core.TimeNone,
+		PublishedDates: true,
+	}, nil
+}
+
+func normalizeDeepEffort(raw string) (string, error) {
+	v := strings.ToLower(strings.TrimSpace(raw))
+	switch v {
+	case "":
+		return DefaultDeepEffort, nil
+	case spec.DeepSeekEffortLow, spec.DeepSeekEffortHigh, spec.DeepSeekEffortMax:
+		return v, nil
+	default:
+		return "", core.NewError(
+			core.CodeInvalidArgument,
+			fmt.Sprintf("invalid DeepSeek deep_effort %q: expected low, high, or max", raw),
+		).WithProvider(ProviderName).WithNoFallback()
 	}
 }

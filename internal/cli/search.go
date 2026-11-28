@@ -165,8 +165,8 @@ func runSearchCommand(ctx context.Context, fs *pflag.FlagSet, rt *runtimeEnv, sf
 		return handleCommandError(rt, outFormat == spec.FormatJSON, spec.KindSearch, req.Query, env, searchErr)
 	}
 
-	if !rt.flags.quiet {
-		if outFormat != spec.FormatJSON && env.Meta.Cached {
+	if !rt.flags.quiet && outFormat != spec.FormatJSON {
+		if env.Meta.Cached {
 			_, _ = fmt.Fprintln(rt.stderr, rt.cat.T("note.search_cached"))
 		}
 		emitStderrNotes(rt, env)
@@ -231,11 +231,23 @@ func validateProviderFlags(items []string, flagChanged bool, wantRole spec.Role)
 }
 
 func unsupportedProviderError(raw string, wantRole spec.Role) error {
+	safe := raw
+	if redact.LooksLikeSecret(raw) {
+		safe = redact.MaskSecret(raw)
+	}
 	valid := strings.Join(spec.ProvidersWithRole(wantRole), ", ")
-	return core.NewError(core.CodeInvalidArgument, fmt.Sprintf("unsupported provider %q (valid: %s)", raw, valid)).
+	return core.NewError(core.CodeInvalidArgument, fmt.Sprintf("unsupported provider %q (valid: %s)", safe, valid)).
 		WithMsgKey("err.unsupported_provider").
-		WithParam("provider", raw).
+		WithParam("provider", safe).
 		WithParam("valid", valid)
+}
+
+func formatFallbackChain(providers []core.ProviderReport) string {
+	var steps []string
+	for _, p := range providers {
+		steps = append(steps, fmt.Sprintf("%s:%s", p.Name, p.Status))
+	}
+	return strings.Join(steps, " -> ")
 }
 
 func emitStderrNotes(rt *runtimeEnv, env *core.Envelope) {
@@ -243,15 +255,31 @@ func emitStderrNotes(rt *runtimeEnv, env *core.Envelope) {
 		return
 	}
 	if env.Meta.FallbackUsed {
-		var steps []string
-		for _, p := range env.Meta.Providers {
-			steps = append(steps, fmt.Sprintf("%s:%s", p.Name, p.Status))
+		if chain := formatFallbackChain(env.Meta.Providers); chain != "" {
+			_, _ = fmt.Fprintln(rt.stderr, rt.cat.T("note.fallback", "chain", chain))
 		}
-		_, _ = fmt.Fprintln(rt.stderr, rt.cat.T("note.fallback", "chain", strings.Join(steps, " -> ")))
 	}
 	for _, n := range env.Meta.Notes {
+		if localized := localizeRouteNote(rt.cat, n); localized != "" {
+			_, _ = fmt.Fprintln(rt.stderr, localized)
+			continue
+		}
 		_, _ = fmt.Fprintln(rt.stderr, rt.cat.T("note.item", "text", n))
 	}
+}
+
+func localizeRouteNote(cat i18n.Catalog, raw string) string {
+	if body, ok := strings.CutPrefix(raw, "auto-routed to "); ok {
+		if prov, opts, ok := strings.Cut(body, " based on option(s): "); ok && prov != "" && opts != "" {
+			return cat.T("note.auto_routed", "provider", prov, "options", opts)
+		}
+	}
+	if body, ok := strings.CutPrefix(raw, "auto-included "); ok {
+		if prov, opts, ok := strings.Cut(body, " in fusion based on option(s): "); ok && prov != "" && opts != "" {
+			return cat.T("note.auto_included_fusion", "provider", prov, "options", opts)
+		}
+	}
+	return ""
 }
 
 func handleCommandError(rt *runtimeEnv, asJSON bool, kind, query string, env *core.Envelope, err error) error {
