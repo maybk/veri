@@ -37,6 +37,12 @@ func WriteTemplate(path string, force bool) error {
 
 // WriteTemplateForLocale 按指定界面语言将内嵌配置模板以 0600 权限原子写入目标路径。
 func WriteTemplateForLocale(path string, force bool, locale string) error {
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
 	if !force {
 		if _, err := os.Stat(path); err == nil {
 			return core.NewError(core.CodeInvalidArgument, fmt.Sprintf("config file already exists at %q (use --force to overwrite)", path)).

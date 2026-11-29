@@ -9,18 +9,26 @@ import (
 	"veri/internal/llmwire"
 )
 
-// NormalizeCitations 将 Responses API 正文中的 url_citation 注解（或回退 [[N]](url) 链接）归一为标准 [N]，
-// 合并仅查阅来源并清洗排序；classifySource 可为空（默认按 "web" 标记）。
+// CitationOptions 提供面向特定厂商的可选引用归一化扩展点（零值按通用网页规则处理）。
+type CitationOptions struct {
+	// ClassifySource 按 URL 归类来源渠道（为空或返回空串时默认按 "web" 标记）。
+	ClassifySource func(rawURL string) string
+	// MatchKey 为正文链接与已查阅来源提供可选的补充匹配键（例如厂商特有的 URL 别名归一）。
+	MatchKey func(rawURL string) string
+}
+
+// NormalizeCitations 将 Responses API 正文中的 url_citation 注解（或回退 [[N]](url) / 已查阅链接）归一为标准 [N]，
+// 合并仅查阅来源并清洗排序。
 func NormalizeCitations(
 	providerName string,
 	rawText string,
 	annotations []URLAnnotation,
 	consultedURLs []string,
-	classifySource func(rawURL string) string,
+	opts CitationOptions,
 ) (string, []core.Citation, []string) {
 	sourceOf := func(rawURL string) string {
-		if classifySource != nil {
-			if s := strings.TrimSpace(classifySource(rawURL)); s != "" {
+		if opts.ClassifySource != nil {
+			if s := strings.TrimSpace(opts.ClassifySource(rawURL)); s != "" {
 				return s
 			}
 		}
@@ -41,6 +49,9 @@ func NormalizeCitations(
 		normalizedText = llmwire.RewriteInlineLinksOutsideFences(rawText, func(rawURL string) (int, bool) {
 			return assign(rawURL, "")
 		})
+	}
+	if applied == 0 && normalizedText == rawText {
+		normalizedText = citeConsultedLinks(rawText, consultedURLs, opts.MatchKey, assign)
 	}
 	if applied < len(annotations) {
 		for _, a := range annotations {

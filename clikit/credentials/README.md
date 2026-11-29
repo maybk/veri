@@ -1,6 +1,6 @@
 # 本地主密钥与加密凭据库 (`clikit/credentials`)
 
-管理跨平台 256 位主密钥（`secret.key`）与 AES-256-GCM 加密凭据库（`secrets.json`），文件权限与防符号链接读写委托 `clikit/storage`。
+管理跨平台 256 位主密钥（`secret.key`）与 AES-256-GCM 加密凭据库（`secrets.json`），文件权限、跨进程读改写锁与防符号链接读写委托 `clikit/storage`。
 
 ## 目录结构
 

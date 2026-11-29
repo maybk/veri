@@ -26,6 +26,7 @@ const (
 	defaultTLSHandshakeTimeout      = 5 * time.Second
 	defaultAPIResponseHeaderTimeout = 90 * time.Second
 	defaultFetchHeaderTimeout       = 30 * time.Second
+	cloudFetchLookupTimeout         = 500 * time.Millisecond
 	defaultMaxRedirects             = 5
 	// DefaultAPIResponseMaxBytes 厂商 JSON 响应最大读取字节上限（16 MB）。
 	DefaultAPIResponseMaxBytes int64 = spec.DefaultAPIResponseBytes
@@ -216,6 +217,27 @@ func (rt *safeFetchRoundTripper) RoundTrip(req *http.Request) (*http.Response, e
 func (rt *safeFetchRoundTripper) CloseIdleConnections() {
 	rt.directTransport.CloseIdleConnections()
 	rt.proxyTransport.CloseIdleConnections()
+}
+
+// FetchTargetIsPrivate 在向云端提取器转发前，对直连目标执行有界本机 DNS 预检以识别私网域名；
+// 若目标需经外部代理访问（如 network.proxy / HTTP_PROXY），跳过本机 DNS 预检以避免受限网络超时或 DNS 污染误判。
+func (c *Client) FetchTargetIsPrivate(ctx context.Context, target *url.URL) bool {
+	if c == nil || c.guard == nil || target == nil {
+		return false
+	}
+	host := target.Hostname()
+	if host == "" {
+		return false
+	}
+	if rt, ok := c.hc.Transport.(*safeFetchRoundTripper); ok && rt.proxyFn != nil {
+		if proxyURL, err := rt.proxyFn(&http.Request{URL: target}); err == nil && proxyURL != nil {
+			return false
+		}
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, cloudFetchLookupTimeout)
+	defer cancel()
+	_, err := c.guard.resolveAndValidateHost(lookupCtx, host)
+	return err != nil && core.IsSSRFBlockedHint(core.AsError(err).HintKey)
 }
 
 // Do 执行一次 HTTP 请求。对于绑定了 SSRFGuard 的客户端，自动在发送前校验 URL。

@@ -29,6 +29,8 @@ type App struct {
 	baseRouterOpts   router.Options
 	cliRouter        *router.Router
 	diskCache        *diskCache
+	searchCacheScope string
+	fetchCacheScope  string
 
 	mcpOnce     sync.Once
 	mcpRouter   *router.Router
@@ -151,6 +153,7 @@ func NewWithStderr(loaded *config.Loaded, version string, stderr io.Writer) (*Ap
 		FetchProvidersExplicit:        loaded.FetchProvidersExplicit,
 		FetchTimeout:                  cfg.Fetch.Timeout.Duration,
 		FetchMaxChars:                 cfg.Fetch.MaxChars,
+		FetchTargetIsPrivate:          fetchClient.FetchTargetIsPrivate,
 		AnswerProviders:               cfg.Ask.Providers,
 		AnswerProvidersGlobal:         cfg.Ask.ProvidersGlobal,
 		AnswerProvidersExplicit:       loaded.AskProvidersExplicit,
@@ -165,6 +168,7 @@ func NewWithStderr(loaded *config.Loaded, version string, stderr io.Writer) (*Ap
 	// CLI 抓取路由不设路由级截断，完整正文由 App.Fetch 落盘缓存后再按 fetch.max_chars / 请求参数统一切片。
 	cliOpts.FetchMaxChars = 0
 
+	ghCred := loaded.CredentialFor(spec.ProviderGitHub)
 	return &App{
 		version:          version,
 		loaded:           loaded,
@@ -173,6 +177,8 @@ func NewWithStderr(loaded *config.Loaded, version string, stderr io.Writer) (*Ap
 		baseRouterOpts:   baseOpts,
 		cliRouter:        router.New(cliOpts, enabledProviders),
 		diskCache:        newDiskCache(loaded.CacheDir, int64(cfg.Cache.MaxBytes), logger),
+		searchCacheScope: searchProviderCacheScope(cfg.Providers),
+		fetchCacheScope:  fetchProviderCacheScope(cfg.Providers, ghCred.Keys),
 		scrubber:         scrubber,
 		logger:           logger,
 	}, nil
@@ -221,7 +227,7 @@ func (a *App) Search(ctx context.Context, req *core.SearchRequest) (*core.Envelo
 			return a.runCLISearch(ctx, req)
 		}
 		cacheKey = a.searchCacheKey(&normReq, a.loaded.Config.Search.MaxChars)
-		if cached, ok := a.diskCache.Get(diskCacheKindSearch, cacheKey); ok {
+		if cached, ok := a.diskCache.GetWithMaxAge(diskCacheKindSearch, cacheKey, policy.SearchTTL); ok {
 			if a.logger != nil {
 				a.logger.DebugContext(ctx, "search_cache_hit", "query", normReq.Query)
 			}
@@ -270,7 +276,7 @@ func (a *App) Fetch(ctx context.Context, req *core.FetchRequest) (*core.Envelope
 	cacheKey := a.fetchCacheKey(normReq.URL, normReq.Strategy, normReq.Providers, normReq.Options)
 	bypassRead := normReq.Offset == 0 && isFreshFetchBypass(normReq.Options)
 	if !bypassRead {
-		if cachedFull, ok := a.diskCache.Get(diskCacheKindFetch, cacheKey); ok {
+		if cachedFull, ok := a.diskCache.GetWithMaxAge(diskCacheKindFetch, cacheKey, policy.FetchTTL); ok {
 			if a.logger != nil {
 				a.logger.DebugContext(ctx, "fetch_cache_hit", "url", normReq.URL)
 			}
@@ -310,12 +316,17 @@ func (a *App) runCLIFetch(ctx context.Context, req *core.FetchRequest) (*core.En
 }
 
 func (a *App) fetchCacheKey(rawURL string, strategy core.FetchStrategy, providers []string, options map[string]string) string {
-	ghCred := a.loaded.CredentialFor(spec.ProviderGitHub)
 	scope := hashScopeParts(
+		a.fetchCacheScope,
 		a.EnabledFetchers(),
 		a.loaded.Config.Fetch.Providers,
 		a.loaded.Config.Fetch.ProvidersGlobal,
-		ghCred.Keys,
+		a.loaded.FetchProvidersExplicit,
+		a.loaded.Config.Fetch.RespectRobots,
+		a.loaded.Config.Fetch.UserAgent,
+		a.loaded.Config.Fetch.MaxBytes,
+		a.loaded.Config.Fetch.MinContentChars,
+		a.loaded.Config.Network,
 	)
 	return buildFetchCacheKeyWithScope(rawURL, strategy, providers, options, scope)
 }
@@ -323,6 +334,7 @@ func (a *App) fetchCacheKey(rawURL string, strategy core.FetchStrategy, provider
 func (a *App) searchCacheKey(req *core.SearchRequest, defaultMaxChars int) string {
 	sCfg := a.loaded.Config.Search
 	scope := hashScopeParts(
+		a.searchCacheScope,
 		a.EnabledSearchers(),
 		sCfg.Providers,
 		sCfg.ProvidersGlobal,
@@ -336,6 +348,38 @@ func (a *App) searchCacheKey(req *core.SearchRequest, defaultMaxChars int) strin
 		a.loaded.FusionProvidersGlobalExplicit,
 	)
 	return buildSearchCacheKeyWithScope(req, sCfg, defaultMaxChars, scope)
+}
+
+func searchProviderCacheScope(p config.ProvidersConfig) string {
+	return hashScopeParts(
+		p.DeepSeek.Enabled, p.DeepSeek.BaseURL, p.DeepSeek.Weight,
+		p.Keenable.Enabled, p.Keenable.BaseURL, p.Keenable.Mode, p.Keenable.Weight,
+		p.Zhihu.Enabled, p.Zhihu.BaseURL, p.Zhihu.Weight,
+		p.ZhihuWeb.Enabled, p.ZhihuWeb.BaseURL, p.ZhihuWeb.SearchDB, p.ZhihuWeb.Weight,
+		p.Exa.Enabled, p.Exa.BaseURL, p.Exa.SearchType, p.Exa.AllowOver10, p.Exa.Weight,
+		p.TinyFish.Enabled, p.TinyFish.SearchURL, p.TinyFish.Weight,
+		p.TencentWSA.Enabled, p.TencentWSA.Edition, p.TencentWSA.BaseURL, p.TencentWSA.Weight,
+		p.Tavily.Enabled, p.Tavily.BaseURL, p.Tavily.SearchDepth, p.Tavily.Weight,
+		p.Brave.Enabled, p.Brave.BaseURL, p.Brave.Mode, p.Brave.Weight,
+		p.Linkup.Enabled, p.Linkup.BaseURL, p.Linkup.Depth, p.Linkup.Weight,
+		p.Parallel.Enabled, p.Parallel.BaseURL, p.Parallel.Mode, p.Parallel.Weight,
+		p.Firecrawl.Enabled, p.Firecrawl.BaseURL, p.Firecrawl.Weight,
+	)
+}
+
+func fetchProviderCacheScope(p config.ProvidersConfig, ghKeys []string) string {
+	return hashScopeParts(
+		p.DeepSeek.Enabled, p.DeepSeek.BaseURL,
+		p.Keenable.Enabled, p.Keenable.BaseURL,
+		p.Exa.Enabled, p.Exa.BaseURL,
+		p.TinyFish.Enabled, p.TinyFish.FetchURL,
+		p.Tavily.Enabled, p.Tavily.BaseURL, p.Tavily.ExtractDepth,
+		p.Linkup.Enabled, p.Linkup.BaseURL, p.Linkup.FetchMode, p.Linkup.RenderJS,
+		p.Parallel.Enabled, p.Parallel.BaseURL,
+		p.Firecrawl.Enabled, p.Firecrawl.BaseURL, p.Firecrawl.Proxy, p.Firecrawl.MaxPDFPages,
+		p.GitHub.Enabled, p.GitHub.APIBaseURL, p.GitHub.RawBaseURL, ghKeys,
+		p.Local.Enabled,
+	)
 }
 
 func (a *App) logEnvelope(op string, env *core.Envelope) {

@@ -152,9 +152,21 @@ func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskS
 		resolvedText,
 		resolvedAnns,
 		state.reducer.ConsultedWebURLs,
-		classifyCitationSource,
+		responses.CitationOptions{
+			ClassifySource: classifyCitationSource,
+			MatchKey:       xPostAliasKey,
+		},
 	)
 	normText = textnorm.CleanPlainText(normText)
+
+	if verifyPostDates(citations, req.Filters.Freshness) && req.StrictFilters {
+		return &core.AskOutcome{Usage: usage, Cost: cost, Model: usedModel, RequestID: reqID},
+			core.NewError(core.CodeUpstreamBadResponse, "xAI cited an X post outside the requested date range").
+				WithProvider(ProviderName).
+				WithPossibleCharge().
+				WithHint("Remove `--strict` to keep the answer with out-of-range citations marked `out_of_scope`, or widen the date range.").
+				WithI18n("err.xai_post_outside_date_range", "hint.xai_post_outside_date_range")
+	}
 
 	truncated := false
 	if state.reducer.Incomplete {
@@ -264,6 +276,10 @@ func parseXHandles(raw string) ([]string, error) {
 		h := strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(part), "@"))
 		if h == "" {
 			continue
+		}
+		if !xHandlePattern.MatchString(h) {
+			return nil, core.NewError(core.CodeInvalidArgument, "invalid X handle: expected 1 to 15 letters, digits, or underscores").
+				WithProvider(ProviderName).WithNoFallback().WithMsgKey("err.xai_invalid_handle")
 		}
 		lower := strings.ToLower(h)
 		if _, dup := seen[lower]; !dup {

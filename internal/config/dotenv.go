@@ -163,7 +163,11 @@ func ImportKeysFromEnv(cfgDir, source, sourcePath, raw string, opts ImportOption
 	if opts.DryRun {
 		return res, nil
 	}
-	if err := saveAndVerifyVaultBatch(vault, toWrite); err != nil {
+	expected := make(map[string]string, len(toWrite))
+	for key := range toWrite {
+		expected[key] = existingVault[key]
+	}
+	if err := saveAndVerifyVaultBatch(vault, cfgDir, toWrite, expected); err != nil {
 		return res, err
 	}
 	return res, nil

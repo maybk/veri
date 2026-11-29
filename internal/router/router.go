@@ -1,7 +1,9 @@
 package router
 
 import (
+	"context"
 	"log/slog"
+	"net/url"
 	"slices"
 	"strings"
 	"time"
@@ -36,6 +38,7 @@ type Options struct {
 	FetchProvidersExplicit bool
 	FetchTimeout           time.Duration
 	FetchMaxChars          int
+	FetchTargetIsPrivate   func(ctx context.Context, target *url.URL) bool
 
 	AnswerProviders         []string
 	AnswerProvidersGlobal   []string

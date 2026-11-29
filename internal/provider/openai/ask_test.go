@@ -292,3 +292,39 @@ func TestAskChatCompletionsStandardAzureAuthAndToolNone(t *testing.T) {
 		t.Fatalf("expected NoFallback invalid_argument for invalid openai.effort, got %v", err)
 	}
 }
+
+func TestChatCompletionsSendsConfiguredServerTool(t *testing.T) {
+	fixture := loadFixture(t, "ask_chat_completions.sse")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Tools []struct {
+				Type string `json:"type"`
+			} `json:"tools"`
+			WebSearchOptions *webSearchOptions `json:"web_search_options"`
+		}
+		if err := json.UnmarshalRead(r.Body, &body); err != nil {
+			t.Errorf("decode chat body: %v", err)
+		}
+		if len(body.Tools) != 1 || body.Tools[0].Type != "deepseek_web_search" || body.WebSearchOptions != nil {
+			t.Errorf("unexpected configured server tool: %+v", body)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = w.Write(fixture)
+	}))
+	defer srv.Close()
+
+	client, err := httpx.NewAPIClient(httpx.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, _, err := New(Options{
+		Keys: []string{"synthetic-key"}, BaseURL: srv.URL,
+		WireAPI: spec.OpenAIWireAPIChatCompletions, WebSearchTool: "deepseek_web_search",
+	}, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.Ask(t.Context(), &core.AskRequest{Question: "Go release"}, nil); err != nil {
+		t.Fatal(err)
+	}
+}

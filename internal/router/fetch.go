@@ -43,6 +43,15 @@ func (r *Router) Fetch(ctx context.Context, rawReq *core.FetchRequest) (*core.En
 		return r.fetchLocalPinned(overallCtx, &req, parsedURL, start)
 	}
 
+	// 存在云端候选时，对直连目标做本机 DNS 预检，私网域名仅交给本地提取器且不入缓存。
+	if r.opts.FetchTargetIsPrivate != nil && mayRouteToCloudFetcher(&req) && r.opts.FetchTargetIsPrivate(overallCtx, parsedURL) {
+		env, err := r.fetchLocalPinned(overallCtx, &req, parsedURL, start)
+		if env != nil {
+			env.NoCacheStore = true
+		}
+		return env, err
+	}
+
 	if len(req.Providers) == 1 {
 		name := canonicalProviderKey(req.Providers[0])
 		f, ok := r.fetchers[name]
@@ -76,6 +85,15 @@ func (r *Router) Fetch(ctx context.Context, rawReq *core.FetchRequest) (*core.En
 		explicitProviders: len(req.Providers) > 0,
 		initialNotes:      initNotes,
 	}, start)
+}
+
+func mayRouteToCloudFetcher(req *core.FetchRequest) bool {
+	if len(req.Providers) > 0 {
+		return slices.ContainsFunc(req.Providers, func(name string) bool {
+			return canonicalProviderKey(name) != spec.ProviderLocal
+		})
+	}
+	return req.Strategy != core.FetchLocalOnly
 }
 
 func (r *Router) logFetchRoute(strategy string, u *url.URL, seq []core.Fetcher) {

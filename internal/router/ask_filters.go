@@ -158,7 +158,7 @@ func auditAskCitations(plan askFilterPlan, citations []core.Citation) (notes []s
 			violated = true
 		}
 		if !violated && plan.promptFresh != nil && c.Published != nil {
-			if !withinFreshness(*c.Published, plan.promptFresh) {
+			if !plan.promptFresh.Contains(*c.Published) {
 				violated = true
 			}
 		}

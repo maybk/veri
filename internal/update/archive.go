@@ -170,7 +170,8 @@ func CheckWritable(targetExe string) error {
 	return nil
 }
 
-// ReplaceExecutable 将已校验的新二进制原子替换到 targetExe，替换失败时自动回滚原有备份。
+// ReplaceExecutable 将已校验的新二进制替换到 targetExe。
+// macOS / Linux 直接同目录单步原子替换；Windows 遇运行中映像占用时使用可回滚的 .old 备份路径。
 func ReplaceExecutable(targetExe, stagedBinPath, goos string) error {
 	targetDir := filepath.Dir(targetExe)
 	targetMode := os.FileMode(0o755)
@@ -182,17 +183,27 @@ func ReplaceExecutable(targetExe, stagedBinPath, goos string) error {
 	if err != nil {
 		return err
 	}
-	cleanupTmp := true
-	defer func() {
-		if cleanupTmp {
-			_ = os.Remove(tmpPath)
-		}
-	}()
+	defer func() { _ = os.Remove(tmpPath) }()
 
+	// 优先同目录单步替换；Windows 拒绝覆盖运行中映像时走备份回滚路径。
+	if err := os.Rename(tmpPath, targetExe); err != nil {
+		if !strings.EqualFold(goos, "windows") || !isWindowsExecutableInUse(err) {
+			return classifyReplaceError(targetDir, "replace executable", err)
+		}
+		return replaceWindowsExecutable(targetExe, tmpPath)
+	}
+	CleanupOldBackup(targetExe)
+	return nil
+}
+
+func replaceWindowsExecutable(targetExe, tmpPath string) error {
+	targetDir := filepath.Dir(targetExe)
 	oldPath := targetExe + ".old"
 	backedUp := false
 	if _, statErr := os.Stat(targetExe); statErr == nil {
-		_ = os.Remove(oldPath)
+		if err := os.Remove(oldPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return classifyReplaceError(targetDir, "remove previous executable backup", err)
+		}
 		if err := os.Rename(targetExe, oldPath); err != nil {
 			return classifyReplaceError(targetDir, "backup current executable", err)
 		}
@@ -210,12 +221,6 @@ func ReplaceExecutable(targetExe, stagedBinPath, goos string) error {
 			}
 		}
 		return classifyReplaceError(targetDir, "replace executable", err)
-	}
-	cleanupTmp = false
-
-	// Windows 正在运行的 .exe 重命名为 .old 后仍被系统锁定，延后至下次更新时清理。
-	if backedUp && !strings.EqualFold(goos, "windows") {
-		_ = os.Remove(oldPath)
 	}
 	return nil
 }

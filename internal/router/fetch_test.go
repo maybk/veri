@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -492,5 +493,38 @@ func TestFetchDefaultAPIFirstGlobalOverrideAndDisabledLocal(t *testing.T) {
 	_, pErr := rNoLocal.Fetch(context.Background(), &core.FetchRequest{URL: "http://localhost:8080/health"})
 	if se := core.AsError(pErr); se.Code != core.CodeNoProvider || se.MsgKey != "err.local_disabled_private_url" || ds.calls.Load() != 0 {
 		t.Fatalf("expected err.local_disabled_private_url and 0 cloud calls, got err=%+v dsCalls=%d", se, ds.calls.Load())
+	}
+}
+
+func TestCloudFetchRespectsPreflightPrivateTarget(t *testing.T) {
+	cloud := &spyFetcher{
+		name: spec.ProviderTinyFish,
+		fn: func(_ context.Context, req *core.FetchRequest) (*core.FetchOutcome, error) {
+			return &core.FetchOutcome{Page: &core.Page{URL: req.URL, Title: "Cloud", Content: "Cloud page"}}, nil
+		},
+	}
+	local := &spyFetcher{
+		name: spec.ProviderLocal,
+		fn: func(_ context.Context, req *core.FetchRequest) (*core.FetchOutcome, error) {
+			return &core.FetchOutcome{Page: &core.Page{URL: req.URL, Title: "Local", Content: "Local page content."}}, nil
+		},
+	}
+	var preflightCalls atomic.Int32
+	r := New(Options{FetchTargetIsPrivate: func(context.Context, *url.URL) bool {
+		preflightCalls.Add(1)
+		return true
+	}}, []core.Provider{cloud, local})
+
+	// 1. 显式云端源命中本机私网 DNS 预检时被策略拒绝，零云端调用。
+	_, err := r.Fetch(t.Context(), &core.FetchRequest{URL: "https://intranet.example.test/doc", Providers: []string{cloud.Name()}})
+	if err == nil || core.AsError(err).Code != core.CodeBlockedByPolicy || cloud.calls.Load() != 0 {
+		t.Fatalf("private target should not be sent to cloud: calls=%d err=%v", cloud.calls.Load(), err)
+	}
+
+	// 2. 纯本地策略不重复触发云端预检。
+	beforeLocal := preflightCalls.Load()
+	env, err := r.Fetch(t.Context(), &core.FetchRequest{URL: "https://intranet.example.test/doc", Strategy: core.FetchLocalOnly})
+	if err != nil || !env.OK || preflightCalls.Load() != beforeLocal {
+		t.Fatalf("local_only should skip cloud preflight: preflightCalls=%d->%d err=%v", beforeLocal, preflightCalls.Load(), err)
 	}
 }

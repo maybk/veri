@@ -71,6 +71,12 @@ func SetValue(path, rawKey, rawVal string, getenv func(string) string) (SetResul
 		parsed = norm
 	}
 
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return SetResult{}, err
+	}
+	defer unlock()
+
 	origRaw, fileMode, exists, err := readExistingConfigFile(path)
 	if err != nil {
 		return SetResult{}, err
@@ -130,6 +136,12 @@ func UnsetValue(path, rawKey string) (UnsetResult, error) {
 		return UnsetResult{}, unknownKeyError(rawKey)
 	}
 	info := entry.info
+
+	unlock, err := lockConfig(path)
+	if err != nil {
+		return UnsetResult{}, err
+	}
+	defer unlock()
 
 	origRaw, fileMode, exists, err := readExistingConfigFile(path)
 	if err != nil {
@@ -450,4 +462,12 @@ func activeShadowingEnv(info KeyInfo, getenv func(string) string) string {
 		return ev
 	}
 	return ""
+}
+
+func lockConfig(path string) (func(), error) {
+	unlock, err := storage.LockFile(path)
+	if err != nil {
+		return nil, core.WrapError(core.CodeInternal, fmt.Sprintf("failed to lock config %q", path), err)
+	}
+	return unlock, nil
 }

@@ -212,33 +212,28 @@ func SaveVaultKey(cfgDir, provider, rawSecret string, appendMode bool) (SaveKeyR
 		return res, nil
 	}
 
-	existingRaw, err := vault.Get(canon)
-	if err != nil && !errors.Is(err, credentials.ErrNotFound) {
-		return res, vaultAccessError(cfgDir, err)
-	}
-
-	merged, _ := dedupeKeysPreserveOrder(splitKeyList(existingRaw))
-	added := 0
-	dups := inputDups
-	for _, k := range incoming {
-		if slices.Contains(merged, k) {
-			dups++
-			continue
+	err = vault.Update(canon, func(existingRaw string) string {
+		merged, _ := dedupeKeysPreserveOrder(splitKeyList(existingRaw))
+		res.Added = 0
+		res.Duplicates = inputDups
+		for _, k := range incoming {
+			if slices.Contains(merged, k) {
+				res.Duplicates++
+				continue
+			}
+			merged = append(merged, k)
+			res.Added++
 		}
-		merged = append(merged, k)
-		added++
-	}
-
-	res.Added = added
-	res.Duplicates = dups
-	res.Total = len(merged)
-	if added == 0 {
-		return res, nil
-	}
-	if err := vault.Set(canon, strings.Join(merged, ",")); err != nil {
+		res.Total = len(merged)
+		if res.Added == 0 {
+			return existingRaw
+		}
+		return strings.Join(merged, ",")
+	})
+	if err != nil {
 		return res, mapVaultWriteError(cfgDir, err)
 	}
-	res.Changed = true
+	res.Changed = res.Added > 0
 	return res, nil
 }
 
@@ -279,6 +274,12 @@ func isVaultAccessError(err error) bool {
 }
 
 func mapVaultWriteError(cfgDir string, err error) error {
+	if errors.Is(err, credentials.ErrVaultConflict) {
+		return core.WrapError(core.CodeInternal, "credentials vault was modified concurrently", err).
+			WithRetryable(true).
+			WithHint("Wait for concurrent credential writes to finish and retry.").
+			WithI18n("err.vault_conflict", "hint.vault_conflict")
+	}
 	if isVaultAccessError(err) {
 		return vaultAccessError(cfgDir, err)
 	}

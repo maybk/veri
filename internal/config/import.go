@@ -91,6 +91,14 @@ func ImportKeysFromConfigToVault(cfgPath, secretsDir string, opts ImportOptions)
 		Entries:     []ImportEntry{},
 	}
 
+	if !opts.DryRun {
+		unlock, err := lockConfig(cfgPath)
+		if err != nil {
+			return res, err
+		}
+		defer unlock()
+	}
+
 	origRaw, fileMode, exists, err := readExistingConfigFile(cfgPath)
 	if err != nil {
 		return res, err
@@ -177,7 +185,14 @@ func ImportKeysFromConfigToVault(cfgPath, secretsDir string, opts ImportOptions)
 		return res, nil
 	}
 
-	if err := saveAndVerifyVaultBatch(vault, toWrite); err != nil {
+	expected := make(map[string]string, len(cleanEntries)+len(toWrite))
+	for key := range toWrite {
+		expected[key] = existingVault[key]
+	}
+	for _, entry := range cleanEntries {
+		expected[entry.info.Provider] = existingVault[entry.info.Provider]
+	}
+	if err := saveAndVerifyVaultBatch(vault, secretsDir, toWrite, expected); err != nil {
 		return res, err
 	}
 
@@ -298,21 +313,12 @@ func loadVaultSecrets(vault *credentials.Vault, cfgDir string) (map[string]strin
 	return secrets, nil
 }
 
-func saveAndVerifyVaultBatch(vault *credentials.Vault, toWrite map[string]string) error {
-	if len(toWrite) == 0 {
+func saveAndVerifyVaultBatch(vault *credentials.Vault, cfgDir string, toWrite, expected map[string]string) error {
+	if len(expected) == 0 {
 		return nil
 	}
-	if err := vault.SetMany(toWrite); err != nil {
-		return core.WrapError(core.CodeInternal, fmt.Sprintf("failed to save encrypted credentials: %v", err), err)
-	}
-	verified, err := vault.LoadAll()
-	if err != nil {
-		return core.WrapError(core.CodeInternal, fmt.Sprintf("failed to verify encrypted credentials after write: %v", err), err)
-	}
-	for prov, want := range toWrite {
-		if verified[prov] != want {
-			return core.NewError(core.CodeInternal, fmt.Sprintf("encrypted credential verification mismatch for %s", prov))
-		}
+	if err := vault.CompareAndSetMany(expected, toWrite); err != nil {
+		return mapVaultWriteError(cfgDir, err)
 	}
 	return nil
 }

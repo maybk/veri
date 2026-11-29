@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -160,7 +161,7 @@ func TestReplaceExecutableUnixAndWindowsBackup(t *testing.T) {
 	if err := os.WriteFile(stagedWin, []byte("new-exe"), 0o700); err != nil {
 		t.Fatalf("write staged exe: %v", err)
 	}
-	if err := ReplaceExecutable(targetWin, stagedWin, "windows"); err != nil {
+	if err := replaceWindowsExecutable(targetWin, stagedWin); err != nil {
 		t.Fatalf("ReplaceExecutable(windows) failed: %v", err)
 	}
 	gotWin, _ := os.ReadFile(targetWin)
@@ -173,5 +174,65 @@ func TestReplaceExecutableUnixAndWindowsBackup(t *testing.T) {
 	CleanupOldBackup(targetWin)
 	if _, err := os.Stat(targetWin + ".old"); !os.IsNotExist(err) {
 		t.Fatalf("expected CleanupOldBackup to remove .old, stat err=%v", err)
+	}
+}
+
+func TestReplaceWindowsExecutableRestoresBackupOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "veri.exe")
+	if err := os.WriteFile(target, []byte("original-exe"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceWindowsExecutable(target, filepath.Join(dir, "missing-stage.exe")); err == nil {
+		t.Fatal("expected replacement failure")
+	}
+	got, err := os.ReadFile(target)
+	if err != nil || string(got) != "original-exe" {
+		t.Fatalf("backup was not restored to original path: %q %v", got, err)
+	}
+	if _, err := os.Stat(target + ".old"); !os.IsNotExist(err) {
+		t.Fatalf("backup should have been moved back to target, stat err=%v", err)
+	}
+}
+
+func TestReplaceExecutableKeepsUnixPathVisible(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows running executables use a separate replacement path")
+	}
+	dir := t.TempDir()
+	target := filepath.Join(dir, "veri")
+	staged := filepath.Join(dir, "staged")
+	for _, path := range []string{target, staged} {
+		if err := os.WriteFile(path, []byte("binary"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stop := make(chan struct{})
+	result := make(chan error, 1)
+	go func() {
+		for {
+			select {
+			case <-stop:
+				result <- nil
+				return
+			default:
+			}
+			if _, err := os.Stat(target); err != nil {
+				result <- err
+				return
+			}
+			runtime.Gosched()
+		}
+	}()
+	defer func() {
+		close(stop)
+		if err := <-result; err != nil {
+			t.Errorf("executable path disappeared during replacement: %v", err)
+		}
+	}()
+	for range 100 {
+		if err := ReplaceExecutable(target, staged, runtime.GOOS); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

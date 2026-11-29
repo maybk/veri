@@ -540,3 +540,90 @@ func TestAskValidationEdgeCasesRefusalFilterEOFAndUnicodeClean(t *testing.T) {
 		})
 	}
 }
+
+func TestAskRejectsCitedPostOutsideStrictDateRange(t *testing.T) {
+	fixture := loadFixture(t, "ask_x_search.sse")
+	fixture = strings.ReplaceAll(fixture, "2120259262182219988", "1755326201613160708")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, fixture)
+	}))
+	defer srv.Close()
+	client, _ := httpx.NewAPIClient(httpx.Options{})
+	provider, _, err := New(Options{Keys: []string{"synthetic-key"}, BaseURL: srv.URL}, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Date(2024, 2, 6, 0, 0, 0, 0, time.UTC)
+	out, err := provider.Ask(t.Context(), &core.AskRequest{
+		Question: "Find announcements", StrictFilters: true,
+		Filters: core.Filters{Freshness: &core.Freshness{After: day, Before: day}},
+		Options: map[string]string{spec.OptXAISources: "x"},
+	}, nil)
+	se := core.AsError(err)
+	if se == nil || !se.NoFallback || se.HintKey != "hint.xai_post_outside_date_range" || out == nil || out.Cost == nil {
+		t.Fatalf("expected a terminal scope error with strict hint and cost, outcome=%+v err=%+v", out, se)
+	}
+}
+
+func TestParseXHandlesRejectsMalformedNames(t *testing.T) {
+	for _, value := range []string{"go-lang", "has space", "abcdefghijklmnop", "go/1"} {
+		_, err := parseXHandles(value)
+		if err == nil || core.AsError(err).Code != core.CodeInvalidArgument {
+			t.Errorf("accepted malformed handle %q", value)
+		}
+	}
+}
+
+func TestVerifyPostDatesMarksOnlyKnownOutOfRangePosts(t *testing.T) {
+	day := time.Date(2024, 2, 6, 0, 0, 0, 0, time.UTC)
+	fresh := &core.Freshness{After: day, Before: day}
+	citations := []core.Citation{
+		{URL: "https://x.com/golang/status/1755005673975218662", Source: "x", Cited: true},
+		{URL: "https://x.com/i/web/status/1755326201613160708", Source: "x", Cited: true},
+		{URL: "https://x.com/golang", Source: "x"},
+		{URL: "https://x.com/jack/status/29700000000", Source: "x", Cited: true},
+		{URL: "https://go.dev/blog/go1.22", Source: "web", Published: new(day.AddDate(0, 0, 1))},
+	}
+	if !verifyPostDates(citations, fresh) {
+		t.Fatal("expected a cited date violation")
+	}
+	if citations[0].Published == nil || citations[0].OutOfScope ||
+		citations[1].Published == nil || !citations[1].OutOfScope ||
+		citations[2].Published != nil || citations[2].OutOfScope ||
+		citations[3].Published != nil || citations[3].OutOfScope ||
+		citations[4].OutOfScope {
+		t.Fatalf("unexpected citations: %+v", citations)
+	}
+}
+
+func TestXPostIDAndAliasMatch(t *testing.T) {
+	const want uint64 = 1755005673975218662
+	for _, raw := range []string{
+		"https://x.com/golang/status/1755005673975218662",
+		"HTTPS://mobile.x.com/golang/status/1755005673975218662/photo/1",
+		"https://x.com/i/status/1755005673975218662/",
+		"https://x.com/i/web/status/1755005673975218662?s=20",
+		"https://mobile.twitter.com/golang/status/1755005673975218662",
+	} {
+		got, ok := xPostID(raw)
+		if !ok || got != want {
+			t.Errorf("xPostID(%q) = (%d, %v), want (%d, true)", raw, got, ok, want)
+		}
+		if xPostAliasKey(raw) != "xpost:1755005673975218662" {
+			t.Errorf("xPostAliasKey(%q) = %q", raw, xPostAliasKey(raw))
+		}
+	}
+	for _, bad := range []string{
+		"https://example.com/golang/status/1755005673975218662",
+		"https://x.com/golang",
+		"https://x.com:8443/golang/status/1755005673975218662",
+		"https://user@x.com/golang/status/1755005673975218662",
+		"https://x.com/a/b/status/1755005673975218662",
+		"https://x.com/golang/status/notanumber",
+	} {
+		if got, ok := xPostID(bad); ok || xPostAliasKey(bad) != "" {
+			t.Errorf("xPostID(%q) unexpectedly matched %d", bad, got)
+		}
+	}
+}

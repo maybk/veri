@@ -51,6 +51,12 @@ func (f *Freshness) EndOfBeforeDay() time.Time {
 	return time.Date(u.Year(), u.Month(), u.Day(), 23, 59, 59, int(time.Second-time.Nanosecond), time.UTC)
 }
 
+// Contains 判断时间是否位于含起始日和截止日的 UTC 窗口内。
+func (f *Freshness) Contains(candidate time.Time) bool {
+	return f == nil || ((f.After.IsZero() || !candidate.Before(f.After)) &&
+		(f.Before.IsZero() || !candidate.After(f.EndOfBeforeDay())))
+}
+
 // IsRelative 判断是否为相对时间窗。
 func (f *Freshness) IsRelative() bool {
 	return f != nil && f.Unit != ""

@@ -333,3 +333,29 @@ func TestRedirectOriginIncludesSchemeAndEffectivePort(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchPrivacyPreflightRespectsProxyAndLocalAllowPrivate(t *testing.T) {
+	resolver := staticResolver{
+		"intranet.example.test": {netip.MustParseAddr("10.20.30.40")},
+		"public.example.test":   {netip.MustParseAddr("93.184.215.14")},
+	}
+	intranetURL, _ := url.Parse("https://intranet.example.test/doc")
+	publicURL, _ := url.Parse("https://public.example.test/doc")
+
+	directClient, err := NewSafeFetchClient(Options{AllowPrivate: true, Resolver: resolver})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !directClient.FetchTargetIsPrivate(t.Context(), intranetURL) ||
+		directClient.FetchTargetIsPrivate(t.Context(), publicURL) {
+		t.Fatal("cloud privacy preflight must detect private direct targets regardless of allow_private")
+	}
+
+	proxiedClient, err := NewSafeFetchClient(Options{ProxyURL: "http://127.0.0.1:7890", Resolver: resolver})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proxiedClient.FetchTargetIsPrivate(t.Context(), intranetURL) {
+		t.Fatal("proxied fetch targets should skip local DNS preflight")
+	}
+}

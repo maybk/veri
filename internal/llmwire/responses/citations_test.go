@@ -27,7 +27,7 @@ func TestNormalizeCitationsUnicodeReuseAndInlineFenceFallback(t *testing.T) {
 		"https://go.dev/doc/devel/release",
 	}
 
-	text, cits, warnings := NormalizeCitations("demo", raw, anns, consulted, nil)
+	text, cits, warnings := NormalizeCitations("demo", raw, anns, consulted, CitationOptions{})
 	if len(warnings) != 1 || !strings.Contains(warnings[0], "unsafe") {
 		t.Fatalf("expected 1 unsafe URL warning, got %v", warnings)
 	}
@@ -41,11 +41,13 @@ func TestNormalizeCitationsUnicodeReuseAndInlineFenceFallback(t *testing.T) {
 
 	// 回退内联链接解析保留围栏代码块并应用自定义来源分类器。
 	rawFallback := "Summary [[1]](https://go.dev/doc/go1.27).\n```\n[[9]](https://example.com/code)\n```\nMore [[2]](https://x.com/golang/status/123)."
-	text2, cits2, _ := NormalizeCitations("xai", rawFallback, nil, nil, func(u string) string {
-		if strings.Contains(u, "x.com") {
-			return "x"
-		}
-		return "web"
+	text2, cits2, _ := NormalizeCitations("xai", rawFallback, nil, nil, CitationOptions{
+		ClassifySource: func(u string) string {
+			if strings.Contains(u, "x.com") {
+				return "x"
+			}
+			return "web"
+		},
 	})
 	want2 := "Summary [1].\n```\n[[9]](https://example.com/code)\n```\nMore [2]."
 	if text2 != want2 || len(cits2) != 2 || cits2[1].Source != "x" {
@@ -56,7 +58,7 @@ func TestNormalizeCitationsUnicodeReuseAndInlineFenceFallback(t *testing.T) {
 	invalidSpanAnns := []URLAnnotation{
 		{Type: "url_citation", URL: "https://go.dev/extra", Title: "Extra", StartIndex: 0, EndIndex: 0},
 	}
-	text3, cits3, _ := NormalizeCitations("xai", "Body [[1]](https://go.dev/doc).", invalidSpanAnns, nil, nil)
+	text3, cits3, _ := NormalizeCitations("xai", "Body [[1]](https://go.dev/doc).", invalidSpanAnns, nil, CitationOptions{})
 	if text3 != "Body [1]." || len(cits3) != 2 || !cits3[0].Cited || cits3[0].URL != "https://go.dev/doc" || cits3[1].Cited || cits3[1].URL != "https://go.dev/extra" {
 		t.Fatalf("unapplied annotation fallback failed: text=%q cits=%+v", text3, cits3)
 	}
@@ -69,7 +71,7 @@ func TestNormalizeCitationsUnicodeReuseAndInlineFenceFallback(t *testing.T) {
 	text4, cits4, _ := NormalizeCitations("xai", sentRaw, []URLAnnotation{
 		{Type: "url_citation", URL: "https://go.dev/doc", Title: "Go Docs", StartIndex: 0, EndIndex: sSentEnd},
 		{Type: "url_citation", URL: "https://x.com/golang/status/1", Title: "https://x.com/golang/status/1", StartIndex: pStart, EndIndex: pEnd},
-	}, nil, nil)
+	}, nil, CitationOptions{})
 	want4 := "Summary with [Go Docs](https://go.dev/doc)[1] and [2]."
 	if text4 != want4 || len(cits4) != 2 || cits4[1].Title != "" {
 		t.Fatalf("responses safe placement/title cleanup failed: text=%q want=%q cits=%+v", text4, want4, cits4)
@@ -80,9 +82,30 @@ func TestNormalizeCitationsUnicodeReuseAndInlineFenceFallback(t *testing.T) {
 	text5, cits5, _ := NormalizeCitations("xai", nestRaw, []URLAnnotation{
 		{Type: "url_citation", URL: "https://go.dev/doc/outer", Title: "Outer", StartIndex: 0, EndIndex: len([]rune(nestRaw)) - 1},
 		{Type: "url_citation", URL: "https://go.dev/doc/inner", Title: "Inner", StartIndex: 0, EndIndex: len([]rune("Go 1.27 improves runtime"))},
-	}, nil, nil)
+	}, nil, CitationOptions{})
 	want5 := "Go 1.27 improves runtime[1] and stdlib[2]."
 	if text5 != want5 || len(cits5) != 2 || cits5[0].URL != "https://go.dev/doc/inner" || cits5[1].URL != "https://go.dev/doc/outer" {
 		t.Fatalf("nested responses ordering failed: text=%q want=%q cits=%+v", text5, want5, cits5)
+	}
+}
+
+func TestNormalizeCitationsPromotesConsultedLinksInBody(t *testing.T) {
+	body := "Go released 1.22 [release notes](https://go.dev/blog/go1.22) and mirror at https://docs.example.org/items/42. https://example.org/unverified. Code: `https://go.dev/blog/go1.22` and ``see `https://go.dev/blog/go1.22` here``"
+	consulted := []string{"https://go.dev/blog/go1.22", "https://example.org/i/42"}
+	text, citations, _ := NormalizeCitations("demo", body, nil, consulted, CitationOptions{
+		MatchKey: func(rawURL string) string {
+			if strings.HasSuffix(rawURL, "/42") {
+				return "item:42"
+			}
+			return ""
+		},
+	})
+	if len(citations) != 2 || !citations[0].Cited || !citations[1].Cited ||
+		!strings.Contains(text, "[release notes](https://go.dev/blog/go1.22)[1]") ||
+		!strings.Contains(text, "https://docs.example.org/items/42[2].") ||
+		!strings.Contains(text, "https://example.org/unverified.") ||
+		!strings.Contains(text, "`https://go.dev/blog/go1.22`") ||
+		!strings.Contains(text, "``see `https://go.dev/blog/go1.22` here``") {
+		t.Fatalf("text=%q citations=%+v", text, citations)
 	}
 }

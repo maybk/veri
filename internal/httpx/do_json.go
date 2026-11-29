@@ -96,7 +96,7 @@ func (c *Client) DoJSON(ctx context.Context, pool *keypool.Pool, gate *Gate, spe
 			if cancel != nil {
 				cancel()
 			}
-			// 计费安全红线：请求已发出但未收到响应（读超时、连接中断）时严禁自动重放。
+			// 计费安全红线：请求已发出但未收到响应（读超时、连接中断）时严禁同源自动重放。
 			return nil, core.AsError(doErr).WithProvider(spec.ProviderName)
 		}
 

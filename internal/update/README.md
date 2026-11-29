@@ -1,6 +1,6 @@
 # 自更新引擎 (`internal/update`)
 
-提供官方 GitHub Releases 版本检查、完整性校验、安装形态识别与跨平台原子自更新。
+提供官方 GitHub Releases 版本检查、完整性校验、安装形态识别与跨平台原地自更新（macOS / Linux 单步原子替换，Windows 运行中映像走可回滚备份）。
 
 ## 目录结构
 
@@ -11,7 +11,9 @@
 - `options.go`：更新器可选依赖注入项。
 - `errors.go`：自更新结构化错误构造与代理凭据脱敏包装器。
 - `checker.go`：官方 Release 检查（API 优先，限流或故障时降级 302 重定向）与 `SHA256SUMS.txt` 拉取。
-- `archive.go`：归档根目录单文件解压、目录可写预检、同目录原子替换回滚与旧备份清理。
+- `archive.go`：归档根目录单文件解压、目录可写预检、同目录原子替换、按需备份与失败回滚。
+- `replace_windows.go`：识别 Windows 正在使用的可执行文件替换错误。
+- `replace_other.go`：其他平台的可执行文件占用判断。
 - `updater.go`：自更新主流程编排、安装来源守卫、流式下载校验与进度回调。
 
 ## 开发规范

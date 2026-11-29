@@ -12,7 +12,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 
 	"veri/clikit/storage"
 )
@@ -30,6 +29,8 @@ var (
 	ErrNotFound = errors.New("secret not found")
 	// ErrVaultCorrupted 表示加密凭据库 secrets.json 结构损坏或版本不受支持。
 	ErrVaultCorrupted = errors.New("corrupted credentials vault")
+	// ErrVaultConflict 表示凭据在读取快照后已被其他写入者修改。
+	ErrVaultConflict = errors.New("credentials changed during the operation")
 )
 
 type versionedDocument struct {
@@ -39,7 +40,6 @@ type versionedDocument struct {
 
 // Vault 使用 Sealer 将命名凭据加密存储在 secrets.json 中，与具体业务领域完全解耦。
 type Vault struct {
-	mu          sync.Mutex
 	secretsPath string
 	sealer      *Sealer
 }
@@ -73,27 +73,77 @@ func (v *Vault) Set(name, secret string) error {
 		return errors.New("secret value must not be empty")
 	}
 
-	v.mu.Lock()
-	defer v.mu.Unlock()
+	return v.withWriteLock(func(entries map[string]string) error {
+		return v.setEntry(entries, key, trimmed)
+	})
+}
 
-	entries, err := v.readMapLocked()
+// Update 原子读取并更新命名凭据。键不存在时向 update 传入空字符串。
+func (v *Vault) Update(name string, update func(current string) string) error {
+	key, err := normalizeVaultKey(name)
 	if err != nil {
 		return err
 	}
-	// 库中若存在除目标键外的其他加密条目，必须复用既有主密钥，禁止自动新建主密钥造成双密钥混写损坏。
-	createKeyIfMissing := !hasOtherKey(entries, key)
-	sealed, err := v.sealer.encrypt(trimmed, createKeyIfMissing)
+	return v.withWriteLock(func(entries map[string]string) error {
+		current, err := v.decryptEntry(entries, key)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		next := strings.TrimSpace(update(current))
+		if next == "" {
+			return errors.New("secret value must not be empty")
+		}
+		if next == current {
+			return nil
+		}
+		return v.setEntry(entries, key, next)
+	})
+}
+
+func (v *Vault) setEntry(entries map[string]string, key, value string) error {
+	// 若还有其他条目，必须复用主密钥，避免双密钥混写。
+	sealed, err := v.sealer.encrypt(value, !hasOtherKey(entries, key))
 	if err != nil {
 		return err
 	}
 	entries[key] = sealed
-	return v.writeMapLocked(entries)
+	return v.writeMap(entries)
+}
+
+func (v *Vault) withWriteLock(edit func(map[string]string) error) error {
+	unlock, err := storage.LockFile(v.secretsPath)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	entries, err := v.readMap()
+	if err != nil {
+		return err
+	}
+	return edit(entries)
 }
 
 // SetMany 校验、加密并单次原子写入多条命名凭据（全量成功或保持原样不变）。
 func (v *Vault) SetMany(items map[string]string) error {
-	if len(items) == 0 {
+	return v.CompareAndSetMany(nil, items)
+}
+
+// CompareAndSetMany 在锁内比对指定条目与快照，再批量更新。快照中的空值代表条目不存在。
+func (v *Vault) CompareAndSetMany(expected, items map[string]string) error {
+	if len(items) == 0 && len(expected) == 0 {
 		return nil
+	}
+	normalizedExpected := make(map[string]string, len(expected))
+	for name, want := range expected {
+		key, err := normalizeVaultKey(name)
+		if err != nil {
+			return err
+		}
+		if prev, dup := normalizedExpected[key]; dup && prev != want {
+			return fmt.Errorf("conflicting expected values for credential %s", key)
+		}
+		normalizedExpected[key] = want
 	}
 	normalized := make(map[string]string, len(items))
 	for rawName, rawSecret := range items {
@@ -111,24 +161,51 @@ func (v *Vault) SetMany(items map[string]string) error {
 		normalized[key] = trimmed
 	}
 
-	v.mu.Lock()
-	defer v.mu.Unlock()
+	return v.withWriteLock(func(entries map[string]string) error {
+		for key, want := range normalizedExpected {
+			got, err := v.decryptEntry(entries, key)
+			if err != nil && !errors.Is(err, ErrNotFound) {
+				return err
+			}
+			if got != want {
+				return ErrVaultConflict
+			}
+		}
+		if len(normalized) == 0 {
+			return nil
+		}
+		createKeyIfMissing := !hasOtherEntries(entries, normalized)
+		sealedBatch := make(map[string]string, len(normalized))
+		for _, key := range slices.Sorted(maps.Keys(normalized)) {
+			sealed, encErr := v.sealer.encrypt(normalized[key], createKeyIfMissing)
+			if encErr != nil {
+				return encErr
+			}
+			sealedBatch[key] = sealed
+		}
+		maps.Copy(entries, sealedBatch)
+		if err := v.writeMap(entries); err != nil {
+			return err
+		}
+		return v.verifyEntries(normalized)
+	})
+}
 
-	entries, err := v.readMapLocked()
+func (v *Vault) verifyEntries(expected map[string]string) error {
+	written, err := v.readMap()
 	if err != nil {
 		return err
 	}
-	createKeyIfMissing := !hasOtherEntries(entries, normalized)
-	sealedBatch := make(map[string]string, len(normalized))
-	for _, key := range slices.Sorted(maps.Keys(normalized)) {
-		sealed, encErr := v.sealer.encrypt(normalized[key], createKeyIfMissing)
-		if encErr != nil {
-			return encErr
+	for key, want := range expected {
+		got, err := v.decryptEntry(written, key)
+		if err != nil {
+			return err
 		}
-		sealedBatch[key] = sealed
+		if got != want {
+			return fmt.Errorf("stored value mismatch for %s", key)
+		}
 	}
-	maps.Copy(entries, sealedBatch)
-	return v.writeMapLocked(entries)
+	return nil
 }
 
 // Get 读取并解封指定命名键的已加密敏感值；不存在时返回 ErrNotFound。
@@ -138,13 +215,14 @@ func (v *Vault) Get(name string) (string, error) {
 		return "", ErrNotFound
 	}
 
-	v.mu.Lock()
-	defer v.mu.Unlock()
-
-	entries, err := v.readMapLocked()
+	entries, err := v.readMap()
 	if err != nil {
 		return "", err
 	}
+	return v.decryptEntry(entries, key)
+}
+
+func (v *Vault) decryptEntry(entries map[string]string, key string) (string, error) {
 	sealed, exists := entries[key]
 	if !exists {
 		return "", ErrNotFound
@@ -154,10 +232,7 @@ func (v *Vault) Get(name string) (string, error) {
 
 // LoadAll 读取并解封凭据库内全部已保存的命名键值映射。
 func (v *Vault) LoadAll() (map[string]string, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-
-	entries, err := v.readMapLocked()
+	entries, err := v.readMap()
 	if err != nil {
 		return nil, err
 	}
@@ -179,29 +254,21 @@ func (v *Vault) Delete(name string) (bool, error) {
 		return false, err
 	}
 
-	v.mu.Lock()
-	defer v.mu.Unlock()
-
-	entries, err := v.readMapLocked()
-	if err != nil {
-		return false, err
-	}
-	if _, exists := entries[key]; !exists {
-		return false, nil
-	}
-	delete(entries, key)
-	if err := v.writeMapLocked(entries); err != nil {
-		return false, err
-	}
-	return true, nil
+	removed := false
+	err = v.withWriteLock(func(entries map[string]string) error {
+		if _, exists := entries[key]; !exists {
+			return nil
+		}
+		delete(entries, key)
+		removed = true
+		return v.writeMap(entries)
+	})
+	return removed && err == nil, err
 }
 
 // ListKeys 按字典序返回已在加密凭据库中保存条目的命名键列表。
 func (v *Vault) ListKeys() ([]string, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-
-	entries, err := v.readMapLocked()
+	entries, err := v.readMap()
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +303,7 @@ func normalizeVaultKey(raw string) (string, error) {
 	return key, nil
 }
 
-func (v *Vault) readMapLocked() (map[string]string, error) {
+func (v *Vault) readMap() (map[string]string, error) {
 	data, err := storage.ReadRegularFileBounded(v.secretsPath, maxVaultFileBytes)
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]string{}, nil
@@ -278,7 +345,7 @@ func (v *Vault) readMapLocked() (map[string]string, error) {
 	return m, nil
 }
 
-func (v *Vault) writeMapLocked(m map[string]string) error {
+func (v *Vault) writeMap(m map[string]string) error {
 	doc := versionedDocument{
 		SchemaVersion: secretSchemaVersion,
 		Data:          m,

@@ -165,7 +165,7 @@ func (p *Provider) askResponses(
 		resolvedText,
 		resolvedAnns,
 		reducer.ConsultedWebURLs,
-		nil,
+		responses.CitationOptions{},
 	)
 	normText = textnorm.CleanPlainText(normText)
 
@@ -207,8 +207,12 @@ func (p *Provider) askChatCompletions(
 		Stream:        true,
 		StreamOptions: &streamOptions{IncludeUsage: true},
 	}
-	if !isWebSearchDisabled(p.webSearchTool) {
+	switch strings.ToLower(p.webSearchTool) {
+	case spec.OpenAIWebSearchToolNone:
+	case spec.OpenAIWebSearchToolDefault, spec.OpenAIWebSearchToolPreview, webSearchToolVersioned:
 		wireReq.WebSearchOptions = &webSearchOptions{SearchContextSize: searchCtxSize}
+	default:
+		wireReq.Tools = []chatServerTool{{Type: p.webSearchTool}}
 	}
 
 	authHeader, authPrefix := p.authHeaderSpec()

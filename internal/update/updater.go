@@ -51,7 +51,7 @@ type ApplyResult struct {
 	DownloadedBytes int64         `json:"downloaded_bytes,omitzero"`
 }
 
-// Apply 检查目标版本、校验安装来源、下载并验证 SHA-256，最后原子替换当前可执行文件。
+// Apply 检查目标版本、校验安装来源、下载并验证 SHA-256，最后替换当前可执行文件。
 func (u *Updater) Apply(ctx context.Context, opts ApplyOptions) (ApplyResult, error) {
 	install, err := u.detectInstall(u.currentVersion)
 	if err != nil {
@@ -94,8 +94,7 @@ func (u *Updater) Apply(ctx context.Context, opts ApplyOptions) (ApplyResult, er
 		return ApplyResult{}, errCheckFailed(core.CodeUpstreamBadResponse, "missing verified release asset or SHA-256 digest", nil)
 	}
 
-	// 下载前先清理上次可能遗留的 .old 并原子预检目录写权限，避免下载完才发现不可写。
-	CleanupOldBackup(install.ExecutablePath)
+	// 下载前预检目标目录写权限，旧备份在替换阶段清理。
 	if err := CheckWritable(install.ExecutablePath); err != nil {
 		return ApplyResult{}, err
 	}

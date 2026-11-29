@@ -365,7 +365,7 @@ func TestUpdaterEdgeCasesAlreadyLatestNoReleaseAndWindowsZip(t *testing.T) {
 		t.Fatalf("expected idempotent skip with 0 downloads, res=%+v downloads=%d err=%v", sameRes, downloads, err)
 	}
 
-	// 0.1.0 -> 0.2.0 通过 SHA256SUMS.txt 回退获取哈希并替换 Windows .exe（保留 .old）
+	// 0.1.0 -> 0.2.0 通过 SHA256SUMS.txt 回退获取哈希并替换未运行的 Windows .exe
 	upRes, err := newWinUpdater("0.1.0").Apply(context.Background(), ApplyOptions{})
 	if err != nil || !upRes.Updated || downloads != 1 {
 		t.Fatalf("expected windows zip update success, res=%+v downloads=%d err=%v", upRes, downloads, err)
@@ -374,7 +374,7 @@ func TestUpdaterEdgeCasesAlreadyLatestNoReleaseAndWindowsZip(t *testing.T) {
 	if string(got) != "veri-v0.2.0-win" {
 		t.Fatalf("windows exe content = %q", got)
 	}
-	if _, err := os.Stat(winExe + ".old"); err != nil {
-		t.Fatalf("expected windows .old backup to exist: %v", err)
+	if _, err := os.Stat(winExe + ".old"); !os.IsNotExist(err) {
+		t.Fatalf("direct replacement should not leave a backup: %v", err)
 	}
 }

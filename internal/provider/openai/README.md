@@ -15,6 +15,7 @@
 ## 开发规范
 
 - 仅当 `wire_api = "responses"` 且 `web_search_tool` 为标准 `web_search`（含版本化 `web_search_2025_08_26`）时声明原生域名过滤能力；其余组合保守声明零原生过滤，避免向不兼容端点发送未知字段。
+- Chat Completions 对标准搜索使用 `web_search_options`，对显式配置的兼容服务端工具使用 `tools`。
 - `web_search_tool = "none"` 显式关闭工具字段注入，以兼容自带联网搜索的三方模型或中转端点。
 - 复用 `internal/llmwire/responses`、`internal/llmwire/completions` 与 `internal/httpx.Client.DoStream`，禁止跨 Provider 导入。
 

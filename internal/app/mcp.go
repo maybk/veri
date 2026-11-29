@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"veri/internal/core"
@@ -68,15 +69,14 @@ func (a *App) SearchMCP(ctx context.Context, req *core.SearchRequest) (*core.Env
 	waitCtx, cancelWait := withCallerTimeout(ctx, req.Timeout)
 	defer cancelWait()
 
-	resEnv, completed, doErr := a.sfSearch.Do(waitCtx, cacheKey, func(sharedCtx context.Context) (*core.Envelope, error) {
+	sharedTimeout := max(req.Timeout, a.baseRouterOpts.SearchTimeout)
+	flightKey := cacheKey + ":" + strconv.FormatInt(int64(sharedTimeout), 10)
+	resEnv, completed, doErr := a.sfSearch.Do(waitCtx, flightKey, func(sharedCtx context.Context) (*core.Envelope, error) {
 		if cached, ok := a.searchCache.Get(cacheKey); ok {
 			return cloneCachedSearchEnvelope(cached), nil
 		}
 		sharedReq := *req
-		// 共享航班不透传低于默认值的单调用方短超时，防止短超时请求拖死并发合并的其他调用方。
-		if sharedReq.Timeout > 0 && sharedReq.Timeout < a.baseRouterOpts.SearchTimeout {
-			sharedReq.Timeout = 0
-		}
+		sharedReq.Timeout = sharedTimeout
 		env, err := a.runMCPSearch(sharedCtx, &sharedReq)
 		if err == nil && isCacheableSearchEnvelope(env) {
 			a.searchCache.Set(cacheKey, env.Clone())
@@ -135,9 +135,10 @@ func (a *App) FetchMCP(ctx context.Context, req *core.FetchRequest) (*core.Envel
 	waitCtx, cancelWait := withCallerTimeout(ctx, req.Timeout)
 	defer cancelWait()
 
-	sfKey := cacheKey
+	sharedTimeout := max(req.Timeout, a.baseRouterOpts.FetchTimeout)
+	sfKey := cacheKey + ":" + strconv.FormatInt(int64(sharedTimeout), 10)
 	if bypassCacheRead {
-		sfKey = cacheKey + ":fresh"
+		sfKey += ":fresh"
 	}
 	fullEnv, completed, doErr := a.sfFetch.Do(waitCtx, sfKey, func(sharedCtx context.Context) (*core.Envelope, error) {
 		if !bypassCacheRead {
@@ -163,9 +164,7 @@ func (a *App) FetchMCP(ctx context.Context, req *core.FetchRequest) (*core.Envel
 		fullReq.MaxChars = 0
 		fullReq.Section = ""
 		fullReq.Match = ""
-		if fullReq.Timeout > 0 && fullReq.Timeout < a.baseRouterOpts.FetchTimeout {
-			fullReq.Timeout = 0
-		}
+		fullReq.Timeout = sharedTimeout
 		env, err := a.mcpRouter.Fetch(sharedCtx, &fullReq)
 		a.scrubEnvelopeSecrets(env)
 		err = a.scrubError(err)

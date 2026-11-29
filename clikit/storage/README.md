@@ -7,6 +7,10 @@
 - `doc.go`：包职责与平台依赖边界。
 - `storage.go`：三端配置/缓存目录解析与 `~` 主目录展开。
 - `atomic.go`：UTF-8 BOM 剥离、支持重命名前钩子的原子落盘与私有文件写入。
+- `lock.go`：目标文件跨进程写锁入口与锁文件生命周期。
+- `lock_unix.go`：macOS / Linux 的内核文件锁。
+- `lock_windows.go`：Windows 字节范围锁与重解析点检查。
+- `lock_other.go`：其他平台的文件锁可用性处理。
 - `regular.go`：跨平台无跟随常规文件打开与有界读取入口。
 - `regular_unix.go`：类 Unix 无跟随、非阻塞常规文件打开。
 - `regular_windows.go`：Windows 无跟随重解析点常规文件打开。

@@ -11,6 +11,7 @@
 - `provider.go`：`Options`、`Provider` 构造、请求感知渠道解析（默认 `web,x`）及动态 `AnswerCapabilities`。
 - `ask_stream.go`：基于 `llmwire/responses` 挂载 `custom_tool_call` 进度与 `cost_in_usd_ticks` 纯账单解析。
 - `ask.go`：`Ask` 请求组装（`store: false`、`max_turns`、`web_search`/`x_search` 工具与选项校验）、来源渠道标注与流式执行。
+- `citations.go`：X 帖子 ID 识别、同帖别名匹配与发布时间范围核查。
 - `testdata/`：脱敏后的真实 SSE 样本与错误夹具目录。
 
 ## 验证

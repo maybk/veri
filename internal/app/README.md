@@ -20,6 +20,7 @@
 ## 开发规范
 
 - **禁用隐式 `init()`**：所有适配器必须在 `registry.go` 中通过显式构造函数注册，保证测试隔离与依赖顺序透明。
+- **缓存与在途请求**：检索与抓取缓存按影响结果的有效配置与 GitHub 令牌指纹隔离，并按当前 TTL 读取；MCP 仅合并上游超时一致的在途请求。
 - **缓存计费与耗时归零**：命中内存或磁盘缓存的响应必须将 `Meta.Cached` 置为 `true`、`Meta.DurationMS` 与 `Meta.Providers[].LatencyMS` 置为 `0`，并清空 `Meta.Cost` 与 `Meta.Providers[].Cost`，避免客户端误计重复开销或展示历史耗时。
 
 ## 验证

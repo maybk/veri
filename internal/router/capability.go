@@ -278,7 +278,7 @@ func applyEmulation(plan executionPlan, results []core.Result) ([]core.Result, [
 		if plan.emulateFreshness != nil {
 			if r.Published == nil {
 				undatedKept++
-			} else if !withinFreshness(*r.Published, plan.emulateFreshness) {
+			} else if !plan.emulateFreshness.Contains(*r.Published) {
 				continue
 			}
 		}
@@ -298,20 +298,6 @@ func applyEmulation(plan executionPlan, results []core.Result) ([]core.Result, [
 		filtered[i].Rank = i + 1
 	}
 	return filtered, notes
-}
-
-func withinFreshness(pub time.Time, f *core.Freshness) bool {
-	if f == nil {
-		return true
-	}
-	u := pub.UTC()
-	if !f.After.IsZero() && u.Before(f.After.UTC()) {
-		return false
-	}
-	if !f.Before.IsZero() && u.After(f.EndOfBeforeDay()) {
-		return false
-	}
-	return true
 }
 
 func anyFilterOverlapsScope(scopeDomains, filters []string) bool {

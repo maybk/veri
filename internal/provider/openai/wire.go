@@ -36,6 +36,11 @@ type chatCompletionsReq struct {
 	Stream           bool              `json:"stream"`
 	StreamOptions    *streamOptions    `json:"stream_options,omitempty"`
 	WebSearchOptions *webSearchOptions `json:"web_search_options,omitempty"`
+	Tools            []chatServerTool  `json:"tools,omitempty"`
+}
+
+type chatServerTool struct {
+	Type string `json:"type"`
 }
 
 type chatMessage struct {

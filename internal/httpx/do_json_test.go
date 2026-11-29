@@ -332,3 +332,48 @@ func TestHasNoStoreCacheControl(t *testing.T) {
 		t.Error("expected nil header to return false")
 	}
 }
+
+func TestDoJSONNoReplayAfterDispatchAllowsFallback(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		run  http.HandlerFunc
+	}{
+		{"no headers", func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.Copy(io.Discard, r.Body)
+			h, ok := w.(http.Hijacker)
+			if !ok {
+				return
+			}
+			conn, _, err := h.Hijack()
+			if err == nil {
+				_ = conn.Close()
+			}
+		}},
+		{"short response body", func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Content-Length", "100")
+			_, _ = w.Write([]byte("{}"))
+		}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var hits atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				hits.Add(1)
+				test.run(w, r)
+			}))
+			defer srv.Close()
+			client, err := NewAPIClient(Options{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, err = client.DoJSON(t.Context(), newTestKeyPool("k1,k2"), nil, RequestSpec{
+				ProviderName: "fixture", Method: http.MethodPost, URL: srv.URL,
+				AuthHeader: "Authorization", AuthPrefix: "Bearer ",
+				Body: map[string]string{"query": "example"},
+			})
+			se := core.AsError(err)
+			if se == nil || hits.Load() != 1 || se.NoFallback || !core.ShouldFallback(se) {
+				t.Fatalf("expected 1 attempt without replay while preserving search/fetch fallback: hits=%d err=%+v", hits.Load(), se)
+			}
+		})
+	}
+}
