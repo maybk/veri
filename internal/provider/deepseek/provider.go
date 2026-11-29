@@ -29,7 +29,7 @@ type Options struct {
 }
 
 // Provider 同时实现 core.Searcher、core.Fetcher 与 core.Answerer。
-// 检索/提取与回答共用密钥集合，但各自持有独立 keypool.Pool 与 httpx.Gate，防止模型侧 429 冻结检索链路。
+// 检索/提取与问答共用密钥集合，但各自持有独立 keypool.Pool 与 httpx.Gate，防止模型侧 429 冻结检索链路。
 type Provider struct {
 	baseURL           string
 	timeout           time.Duration
@@ -141,7 +141,7 @@ func (p *Provider) Capabilities() core.Capabilities {
 	}
 }
 
-// AnswerCapabilities 声明 DeepSeek 联网回答的原生过滤与引用元数据能力。
+// AnswerCapabilities 声明 DeepSeek 联网问答的原生过滤与引用元数据能力。
 // deepseek_web_search 不支持原生域名与时间过滤，但返回的来源携带发布时间供路由层核查。
 func (p *Provider) AnswerCapabilities(_ *core.AskRequest) (core.AnswerCaps, error) {
 	return core.AnswerCaps{

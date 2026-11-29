@@ -15,7 +15,7 @@ import (
 	"veri/internal/urlnorm"
 )
 
-// Ask 执行综合回答路由（single / auto 链式回退，不做融合），支持三档过滤、引用核查与正文预算截断。
+// Ask 执行联网问答路由（single / auto 链式回退，不做融合），支持三档过滤、引用核查与正文预算截断。
 func (r *Router) Ask(ctx context.Context, rawReq *core.AskRequest, sink core.AskSink) (*core.Envelope, error) {
 	start := time.Now()
 	req, err := r.normalizeAskRequest(rawReq)
@@ -258,7 +258,7 @@ func (r *Router) Ask(ctx context.Context, rawReq *core.AskRequest, sink core.Ask
 	return buildAskErrorEnvelope(req.Question, string(strategy), reports, len(reports) > 1, costs, notes, start, finalErr), finalErr
 }
 
-// ValidateAskRequest 校验并归一化综合回答请求参数（不发起上游调用）。
+// ValidateAskRequest 校验并归一化联网问答请求参数（不发起上游调用）。
 func (r *Router) ValidateAskRequest(rawReq *core.AskRequest) (core.AskRequest, error) {
 	return r.normalizeAskRequest(rawReq)
 }

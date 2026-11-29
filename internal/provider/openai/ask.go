@@ -24,7 +24,7 @@ type askCallOptions struct {
 	searchContextSize string
 }
 
-// Ask 按配置的 wire_api 分发至 Responses API（/responses）或 Chat Completions API（/chat/completions）执行流式联网回答。
+// Ask 按配置的 wire_api 分发至 Responses API（/responses）或 Chat Completions API（/chat/completions）执行流式联网问答。
 func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskSink) (*core.AskOutcome, error) {
 	if req == nil || strings.TrimSpace(req.Question) == "" {
 		return nil, core.NewError(core.CodeInvalidArgument, "question must not be empty").WithProvider(ProviderName)

@@ -359,7 +359,7 @@ func TestMCPOutputSchemaCompactIsolationAndSync(t *testing.T) {
 		}
 	}
 
-	// 3) 综合回答（含富 Citation + Usage + tool_calls）与空引用场景
+	// 3) 联网问答（含富 Citation + Usage + tool_calls）与空引用场景
 	askMeta := richMeta
 	askMeta.Providers = []core.ProviderReport{{
 		Name:      "xai",

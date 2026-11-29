@@ -1,4 +1,4 @@
-# OpenAI 双协议联网回答适配器 (`internal/provider/openai`)
+# OpenAI 双协议联网问答适配器 (`internal/provider/openai`)
 
 实现基于 OpenAI Responses API（`/responses`，默认）与 Chat Completions API（`/chat/completions`）的双协议 `core.Answerer`，默认连接官方 `https://api.openai.com/v1`，并通过 `base_url`、`wire_api`、`auth_header`、`web_search_tool` 与 `custom_headers` 兼容 Azure Foundry / APIM、OpenRouter、LiteLLM、Tinfoil 等第三方 OpenAI 兼容网关。
 
@@ -8,7 +8,7 @@
 - `defaults.go`：OpenAI 适配器标识、双协议默认模型与超时/并发边界常量。
 - `wire.go`：Responses API 与 Chat Completions API 请求序列化结构。
 - `provider.go`：适配器构造、协议与鉴权头校验，以及按协议/工具动态返回原生过滤能力。
-- `ask.go`：双协议流式 SSE 联网回答调用、按次扩展参数解析与引用标准化。
+- `ask.go`：双协议流式 SSE 联网问答调用、按次扩展参数解析与引用标准化。
 - `errors.go`：标准 HTTP 与流内错误分类映射及修复提示。
 - `testdata/`：双协议 SSE 响应与错误体测试夹具目录。
 

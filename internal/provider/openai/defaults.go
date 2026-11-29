@@ -3,7 +3,7 @@ package openai
 import "veri/internal/spec"
 
 const (
-	// ProviderName 是 OpenAI 双协议联网回答适配器的唯一标识。
+	// ProviderName 是 OpenAI 双协议联网问答适配器的唯一标识。
 	ProviderName = spec.ProviderOpenAI
 
 	// DefaultBaseURL 是 OpenAI 官方 API 默认基础端点。
@@ -26,7 +26,7 @@ const (
 	DefaultAnswerTimeout = spec.DefaultAnswerTimeout
 	// DefaultAnswerDeepTimeout 是 deep 深度默认总超时时间。
 	DefaultAnswerDeepTimeout = spec.DefaultAnswerDeepTimeout
-	// DefaultAnswerConcurrency 是综合回答独立闸门默认最大并发数。
+	// DefaultAnswerConcurrency 是联网问答独立闸门默认最大并发数。
 	DefaultAnswerConcurrency = spec.DefaultAnswerConcurrency
 
 	webSearchToolVersioned = "web_search_2025_08_26"

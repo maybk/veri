@@ -11,7 +11,7 @@ import (
 	"veri/internal/spec"
 )
 
-// ValidateAskFormat 预校验综合回答输出格式（md / json / jsonl / urls）。
+// ValidateAskFormat 预校验联网问答输出格式（md / json / jsonl / urls）。
 func ValidateAskFormat(format string) error {
 	switch strings.ToLower(strings.TrimSpace(format)) {
 	case "", spec.FormatMarkdown, spec.TextFormatMarkdown, spec.FormatJSON, spec.FormatJSONL, spec.FormatURLs:
@@ -24,7 +24,7 @@ func ValidateAskFormat(format string) error {
 	}
 }
 
-// FormatAsk 按 CLI 指定的格式（md / json / jsonl / urls）渲染综合回答响应。
+// FormatAsk 按 CLI 指定的格式（md / json / jsonl / urls）渲染联网问答响应。
 func FormatAsk(env *core.Envelope, format string, pal Palette) (string, error) {
 	if err := ValidateAskFormat(format); err != nil {
 		return "", err

@@ -1,12 +1,12 @@
 # Usage Guide
 
-Daily handbook for using `veri`: zero-key page extraction, multi-provider API key setup, command recipes, AI agent integration, upgrades, and troubleshooting.
+Daily handbook for using `veri`: zero-key page extraction, multi-provider API key setup, command recipes, AI agent integration, upgrades, uninstalling, and troubleshooting.
 
 - [Zero-Key Experience](#zero-key-experience)
 - [Configure API Keys](#configure-api-keys)
 - [Command Recipes](#command-recipes)
 - [AI Agent Integration](#ai-agent-integration)
-- [Upgrades and Troubleshooting](#upgrades-and-troubleshooting)
+- [Upgrades, Uninstalling, and Troubleshooting](#upgrades-uninstalling-and-troubleshooting)
 
 ## Zero-Key Experience
 
@@ -285,7 +285,7 @@ veri skill install --force    # Overwrite an existing SKILL.md
 veri skill print              # Print the embedded SKILL.md
 ```
 
-## Upgrades and Troubleshooting
+## Upgrades, Uninstalling, and Troubleshooting
 
 ### Upgrading
 
@@ -306,6 +306,46 @@ brew upgrade veri                   # Homebrew (macOS / Linux)
 scoop update veri                   # Scoop (Windows)
 mise upgrade npm:@maybk/veri        # mise (or mise upgrade github:maybk/veri)
 ```
+
+### Uninstalling
+
+**Install script or manual download**
+
+```sh
+# macOS / Linux (removes ~/.local/bin/veri only; keeps local config, keys, and cache)
+curl -fsSL https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.sh | sh
+
+# Preview removals, or also purge ~/.config/veri and ~/.cache/veri
+curl -fsSL https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.sh | sh -s -- --purge
+```
+
+```powershell
+# Windows (PowerShell; removes veri.exe and the user PATH entry added by install.ps1, keeping config, keys, and cache)
+irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1 | iex
+
+# Preview removals, or also purge %USERPROFILE%\.config\veri and %USERPROFILE%\.cache\veri
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1))) -DryRun
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1))) -Purge
+```
+
+If installed to a custom directory, pass `--bin-dir <dir>` (`-InstallDir <dir>` on Windows) or set `VERI_INSTALL_DIR`.
+
+**Package managers**
+
+```bash
+npm uninstall -g @maybk/veri        # npm (use remove -g for pnpm / bun)
+brew uninstall veri                 # Homebrew (macOS / Linux)
+scoop uninstall veri                # Scoop (Windows)
+mise uninstall npm:@maybk/veri      # mise (or mise uninstall github:maybk/veri)
+```
+
+**Optional data & integration cleanup**
+
+- **Config & encrypted keys**: `~/.config/veri` (Windows: `%USERPROFILE%\.config\veri`).
+- **Local disk cache**: `~/.cache/veri` (Windows: `%USERPROFILE%\.cache\veri`; or run `veri cache clear` first).
+- **Agent Skill**: `npx skills remove veri -g` (or remove `~/.agents/skills/veri` for offline installs).
+- **MCP client**: manually remove the `"veri"` entry from your host's `mcpServers` config.
 
 ### Common Issues
 

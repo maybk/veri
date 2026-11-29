@@ -26,7 +26,7 @@ type ProvidersConfig struct {
 	Local      LocalConfig      `toml:"local" json:"local"`
 }
 
-// DeepSeekConfig 配置 DeepSeek Search、Fetch 与联网综合回答 API。
+// DeepSeekConfig 配置 DeepSeek Search、Fetch 与联网问答 API。
 type DeepSeekConfig struct {
 	Enabled        bool     `toml:"enabled" json:"enabled"`
 	APIKey         string   `toml:"api_key" json:"api_key"`
@@ -198,7 +198,7 @@ type FirecrawlConfig struct {
 	PriceCredit  string   `toml:"price_credit,omitempty" json:"price_credit,omitempty"`
 }
 
-// XAIConfig 配置 xAI Responses API（web_search / x_search 联网综合回答，支持官方与兼容中转端点）。
+// XAIConfig 配置 xAI Responses API（web_search / x_search 联网问答，支持官方与兼容中转端点）。
 type XAIConfig struct {
 	Enabled        bool              `toml:"enabled" json:"enabled"`
 	APIKey         string            `toml:"api_key" json:"api_key"`
@@ -210,7 +210,7 @@ type XAIConfig struct {
 	CustomHeaders  map[string]string `toml:"custom_headers,omitempty" json:"custom_headers,omitempty"`
 }
 
-// OpenAIConfig 配置 OpenAI 双协议联网综合回答源（支持 Responses API 与 Chat Completions API，以及官方与第三方兼容端点）。
+// OpenAIConfig 配置 OpenAI 双协议联网问答源（支持 Responses API 与 Chat Completions API，以及官方与第三方兼容端点）。
 type OpenAIConfig struct {
 	Enabled        bool              `toml:"enabled" json:"enabled"`
 	APIKey         string            `toml:"api_key" json:"api_key"`

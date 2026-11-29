@@ -13,7 +13,7 @@ import (
 	"veri/internal/textnorm"
 )
 
-// Ask 调用 DeepSeek Chat Completions 服务端联网工具（deepseek_web_search）执行流式综合回答。
+// Ask 调用 DeepSeek Chat Completions 服务端联网工具（deepseek_web_search）执行流式联网问答。
 func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskSink) (*core.AskOutcome, error) {
 	if req == nil || strings.TrimSpace(req.Question) == "" {
 		return nil, core.NewError(core.CodeInvalidArgument, "question must not be empty").WithProvider(ProviderName)

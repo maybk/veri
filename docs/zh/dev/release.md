@@ -13,6 +13,7 @@
 - [`prepare_release.sh`](../../../scripts/prepare_release.sh)：一键同步 `build/config.yml` 与 `CHANGELOG.md` 版本段落
 - [`render_release_notes.sh`](../../../scripts/render_release_notes.sh)：渲染正式版与 Rolling 预发布的 GitHub Release 说明与下载表
 - [`install.sh`](../../../scripts/install.sh) / [`install.ps1`](../../../scripts/install.ps1)：macOS / Linux / Windows 一键安装脚本
+- [`uninstall.sh`](../../../scripts/uninstall.sh) / [`uninstall.ps1`](../../../scripts/uninstall.ps1)：macOS / Linux / Windows 一键卸载脚本
 - [`build/config.yml`](../../../build/config.yml)：应用元信息与版本号配置
 - [`CHANGELOG.md`](../../../CHANGELOG.md)：正式版本与待发布版本更新记录
 

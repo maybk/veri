@@ -7,7 +7,7 @@
 - `doc.go`：包级说明与依赖边界。
 - `display.go`：空标题回退策略、Provider 标签保序去重与大纲单行预览格式化。
 - `cli_format.go`：CLI 端 `markdown`、`json`、`jsonl`、`urls` 格式预校验与渲染。
-- `ask_format.go`：综合回答（`ask`）的 CLI（`md` / `json` / `jsonl` / `urls`）与 MCP 不可信标签文本渲染。
+- `ask_format.go`：联网问答（`ask`）的 CLI（`md` / `json` / `jsonl` / `urls`）与 MCP 不可信标签文本渲染。
 - `mcp_format.go`：MCP 工具英文 Markdown / JSON 文本渲染与错误提示拼装。
 - `untrusted.go`：`<untrusted_web_content>` 边界包裹与闭合标签清理。
 - `color.go`：终端 TTY 检测与 ANSI 着色控制。

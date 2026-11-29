@@ -16,7 +16,7 @@ const (
 	DefaultAnswerTimeout = spec.DefaultAnswerTimeout
 	// DefaultAnswerDeepTimeout 是 deep 深度默认总超时时间。
 	DefaultAnswerDeepTimeout = spec.DefaultAnswerDeepTimeout
-	// DefaultAnswerConcurrency 是综合回答默认最大并发数。
+	// DefaultAnswerConcurrency 是联网问答默认最大并发数。
 	DefaultAnswerConcurrency = spec.DefaultAnswerConcurrency
 	// DefaultQuickMaxTurns 是 quick 深度默认最大工具调用轮数。
 	DefaultQuickMaxTurns = 2

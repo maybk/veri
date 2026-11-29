@@ -380,7 +380,7 @@ func (l *liveAskProgress) Progress(stage core.AskStage, _ string) {
 	l.stages = append(l.stages, stage)
 }
 
-// TestLiveDeepSeekAsk 验证 DeepSeek Chat Completions SSE 联网综合回答的真实契约（正文、引用、进度、Token 用量）。
+// TestLiveDeepSeekAsk 验证 DeepSeek Chat Completions SSE 联网问答的真实契约（正文、引用、进度、Token 用量）。
 func TestLiveDeepSeekAsk(t *testing.T) {
 	k := firstCredentialEnv(spec.ProviderDeepSeek)
 	if k == "" {
@@ -419,7 +419,7 @@ func TestLiveDeepSeekAsk(t *testing.T) {
 	}
 }
 
-// TestLiveXAIAsk 验证 xAI Responses API SSE（web_search）联网综合回答的真实契约（正文、[N] 归一引用、仅查阅来源、进度、账单）。
+// TestLiveXAIAsk 验证 xAI Responses API SSE（web_search）联网问答的真实契约（正文、[N] 归一引用、仅查阅来源、进度、账单）。
 func TestLiveXAIAsk(t *testing.T) {
 	k := firstCredentialEnv(spec.ProviderXAI)
 	if k == "" {

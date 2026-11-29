@@ -1,6 +1,6 @@
 # xAI 适配器 (`internal/provider/xai`)
 
-实现基于 xAI Responses API（`POST /responses` 流式 SSE）的联网综合回答适配器（`core.Answerer`），原生支持 `web_search`（域名白/黑名单）与 `x_search`（X 账号与半开日期过滤），并兼容自定义 `base_url` 与 `custom_headers` 中转端点。
+实现基于 xAI Responses API（`POST /responses` 流式 SSE）的联网问答适配器（`core.Answerer`），原生支持 `web_search`（域名白/黑名单）与 `x_search`（X 账号与半开日期过滤），并兼容自定义 `base_url` 与 `custom_headers` 中转端点。
 
 ## 目录结构
 

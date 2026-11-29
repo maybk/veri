@@ -84,7 +84,12 @@ winget install maybk.Veri
 
 ### 手动下载
 
-预编译压缩包与 `SHA256SUMS.txt` 校验文件可从 [GitHub Releases](https://github.com/maybk/veri/releases) 下载；一键脚本或手动安装的二进制可通过 `veri update` 检查并升级。如需从源码构建，请参阅[开发与构建指南](./docs/zh/dev/build.md)。
+预编译压缩包与 `SHA256SUMS.txt` 可从 [GitHub Releases](https://github.com/maybk/veri/releases) 获取；从源码构建见[开发与构建指南](./docs/zh/dev/build.md)。
+
+### 升级与卸载
+
+- **升级**：脚本或手动安装执行 `veri update`；包管理器安装请使用对应包管理器升级。
+- **卸载**：支持一键卸载脚本与各包管理器卸载，详见[使用指南 · 卸载](./docs/zh/guide/usage.md#卸载)。
 
 ## 🚀 快速开始
 

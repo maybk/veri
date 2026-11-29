@@ -12,7 +12,7 @@ import (
 	"veri/internal/spec"
 )
 
-// Options 配置 OpenAI 双协议联网回答适配器实例参数。
+// Options 配置 OpenAI 双协议联网问答适配器实例参数。
 type Options struct {
 	Keys              []string
 	BaseURL           string

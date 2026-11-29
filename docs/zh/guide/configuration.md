@@ -53,7 +53,7 @@ veri config path                               # 输出生效的配置文件路�
 
 ## 核心配置字段
 
-### 1. 界面、检索、提取与回答策略
+### 1. 界面、检索、提取与问答策略
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -83,13 +83,13 @@ veri config path                               # 输出生效的配置文件路�
 | `fetch.max_chars` | `0` | CLI 网页提取默认返回字符上限（`0` 表示返回全文） |
 | `ask.enabled` | `false` | 联网问答总开关（`true` 同时开启 CLI `veri ask` 与 MCP `web_ask`） |
 | `ask.cli.enabled` | 继承 `ask.enabled` | 可选覆写：仅开关 CLI `veri ask` |
-| `ask.mcp.enabled` | 继承 `ask.enabled` | 可选覆写：仅开关 MCP `web_ask` 工具注册（需同时启用至少 1 个回答源） |
+| `ask.mcp.enabled` | 继承 `ask.enabled` | 可选覆写：仅开关 MCP `web_ask` 工具注册（需同时启用至少 1 个问答源） |
 | `ask.providers` | `["deepseek", "xai", "openai", "anthropic"]` | 默认问答链（中文优先；显式配置且未设 `providers_global` 时所有语言统一走此链） |
 | `ask.providers_global` | `["xai", "openai", "anthropic", "deepseek"]` | 非中文问答链（英文、日韩等；设 `[]` 关闭分链） |
-| `ask.depth` | `"quick"` | 默认回答深度：`quick`（快速）或 `deep`（深度思考） |
-| `ask.timeout` | `"120s"` | `quick` 深度单次回答总超时 |
-| `ask.deep_timeout` | `"300s"` | `deep` 深度单次回答总超时 |
-| `ask.strict_filters` | `false` | `true` 时仅选用原生支持当前过滤条件的回答源 |
+| `ask.depth` | `"quick"` | 默认问答深度：`quick`（快速）或 `deep`（深度思考） |
+| `ask.timeout` | `"120s"` | `quick` 深度单次问答总超时 |
+| `ask.deep_timeout` | `"300s"` | `deep` 深度单次问答总超时 |
+| `ask.strict_filters` | `false` | `true` 时仅选用原生支持当前过滤条件的问答源 |
 
 ### 2. 缓存配置
 
@@ -124,12 +124,12 @@ veri config path                               # 输出生效的配置文件路�
 | `network.fake_ip_cidrs` | `["198.18.0.0/15", "2001:2::/48"]` | 透明代理 Fake-IP 静态白名单（仅放行公网域名解析结果） |
 | `network.fake_ip_auto` | `true` | 自动识别未配置的透明代理 Fake-IP 网段（不放行回环、私网、云元数据与内网域名） |
 | `network.allow_private` | `false` | 是否允许本地提取器访问回环或内网地址（默认拦截以防御 SSRF） |
-| `providers.<name>.enabled` | `true` | 是否启用该 Provider（设为 `false` 可单独禁用任意检索、提取或回答源） |
+| `providers.<name>.enabled` | `true` | 是否启用该 Provider（设为 `false` 可单独禁用任意检索、提取或问答源） |
 | `providers.<name>.api_key` | `"env:..."` | 支持 `env:VAR` 引用或明文密钥，多密钥用逗号分隔以启用轮询与分级冷却 |
 | `providers.<name>.timeout` / `fetch_timeout` | 各源默认 | 单次上游搜索/提取超时（搜索默认 `10s`；提取 `deepseek` 默认 `10s`、`firecrawl` 默认 `45s`，其余云端提取源默认 `25s`） |
 | `providers.<name>.concurrency` | `4`（`firecrawl` 为 `2`） | 进程内对该上游的最大并发请求数 |
-| `providers.<name>.ask_concurrency` | `2` | 回答源独立并发上限（与 `search` / `fetch` 隔离） |
-| `providers.deepseek.ask_model` / `deep_effort` | `""` / `"high"` | 覆写 DeepSeek 回答模型与 `deep` 推理档位（`low` / `high` / `max`） |
+| `providers.<name>.ask_concurrency` | `2` | 问答源独立并发上限（与 `search` / `fetch` 隔离） |
+| `providers.deepseek.ask_model` / `deep_effort` | `""` / `"high"` | 覆写 DeepSeek 问答模型与 `deep` 推理档位（`low` / `high` / `max`） |
 | `providers.xai.sources` / `quick_model` / `deep_model` | `["web", "x"]` / `""` / `""` | xAI 默认渠道（`web` / `x`；传 `-s` 收窄为 `web`，传 `xai.handles` 收窄为 `x`）及模型覆写 |
 | `providers.<name>.custom_headers` | `{}` | `xai` / `openai` / `anthropic` 附加请求头，支持 `vault:<name>`（推荐）、`env:VAR` 或明文；禁止覆写保留头与鉴权头 |
 | `providers.openai.wire_api` / `auth_header` / `web_search_tool` | `"responses"` / `"authorization"` / `"web_search"` | OpenAI 协议（`responses` / `chat_completions`）、鉴权头（`authorization` / `api-key` / `x-api-key`）与搜索工具（`web_search` / `web_search_preview` / `none`） |
@@ -145,7 +145,7 @@ veri config path                               # 输出生效的配置文件路�
 
 | 变量名 | 别名 | 作用 |
 | --- | --- | --- |
-| `DEEPSEEK_API_KEY` | — | DeepSeek Search / Fetch / 综合回答 API 密钥 |
+| `DEEPSEEK_API_KEY` | — | DeepSeek Search / Fetch / 联网问答 API 密钥 |
 | `KEENABLE_API_KEY` | — | Keenable Search / Fetch API 密钥 |
 | `ZHIHU_API_KEY` | `ZHIHU_ACCESS_SECRET` | 知乎开放平台全网 / 站内搜索 Access Secret |
 | `EXA_API_KEY` | — | Exa Search / Contents API 密钥 |
@@ -156,9 +156,9 @@ veri config path                               # 输出生效的配置文件路�
 | `LINKUP_API_KEY` | — | Linkup Search / Fetch API 密钥 |
 | `PARALLEL_API_KEY` | — | Parallel Search / Extract REST API 密钥 |
 | `FIRECRAWL_API_KEY` | — | Firecrawl v2 Scrape / Search API 密钥（非官方自托管 `base_url` 可省略） |
-| `XAI_API_KEY` | — | xAI 综合回答（`web_search` / `x_search`）API 密钥 |
-| `OPENAI_API_KEY` | — | OpenAI 综合回答（官方或兼容网关）API 密钥 |
-| `ANTHROPIC_API_KEY` | — | Anthropic 综合回答（官方 Claude 或兼容中转）API 密钥 |
+| `XAI_API_KEY` | — | xAI 联网问答（`web_search` / `x_search`）API 密钥 |
+| `OPENAI_API_KEY` | — | OpenAI 联网问答（官方或兼容网关）API 密钥 |
+| `ANTHROPIC_API_KEY` | — | Anthropic 联网问答（官方 Claude 或兼容中转）API 密钥 |
 | `GITHUB_TOKEN` | `GH_TOKEN` | GitHub REST API 访问令牌（可选，用于提高匿名配额） |
 
 ### 运行与行为覆盖变量

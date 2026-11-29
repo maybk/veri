@@ -25,7 +25,7 @@ type askCallOptions struct {
 	maxTurnsSet    bool
 }
 
-// Ask 调用 xAI Responses API（POST /responses, stream: true, store: false）执行联网综合回答。
+// Ask 调用 xAI Responses API（POST /responses, stream: true, store: false）执行联网问答。
 func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskSink) (*core.AskOutcome, error) {
 	if req == nil || strings.TrimSpace(req.Question) == "" {
 		return nil, core.NewError(core.CodeInvalidArgument, "question must not be empty").WithProvider(ProviderName)

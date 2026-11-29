@@ -29,7 +29,7 @@ func (a *App) wrapAskSink(sink core.AskSink) core.AskSink {
 	return scrubbedAskSink{app: a, next: sink}
 }
 
-// Ask 执行 CLI 单次联网综合回答（受 [ask] / [ask.cli] 开关控制；不落磁盘缓存、不跨请求合并）。
+// Ask 执行 CLI 单次联网问答（受 [ask] / [ask.cli] 开关控制；不落磁盘缓存、不跨请求合并）。
 func (a *App) Ask(ctx context.Context, req *core.AskRequest, sink core.AskSink) (*core.Envelope, error) {
 	if !a.loaded.Config.Ask.EffectiveCLI() {
 		return a.disabledAskResult(req, askCLIDisabledError())
@@ -44,7 +44,7 @@ func (a *App) Ask(ctx context.Context, req *core.AskRequest, sink core.AskSink) 
 	return env, err
 }
 
-// AskMCP 执行 MCP 单次联网综合回答（受 [ask] / [ask.mcp] 开关控制，应用 mcp.ask_max_chars 预算；不缓存、不做 flightGroup 合并，确保每次调用独立收到进度通知）。
+// AskMCP 执行 MCP 单次联网问答（受 [ask] / [ask.mcp] 开关控制，应用 mcp.ask_max_chars 预算；不缓存、不做 flightGroup 合并，确保每次调用独立收到进度通知）。
 func (a *App) AskMCP(ctx context.Context, req *core.AskRequest, sink core.AskSink) (*core.Envelope, error) {
 	if !a.loaded.Config.Ask.EffectiveMCP() {
 		return a.disabledAskResult(req, askMCPDisabledError())

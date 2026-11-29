@@ -12,17 +12,17 @@ import (
 	"veri/internal/textnorm"
 )
 
-// AskDepth 控制综合回答的推理与检索深度。
+// AskDepth 控制联网问答的推理与检索深度。
 type AskDepth string
 
 const (
-	// AskDepthQuick 快速联网回答（关闭深度思考或限制调用轮数）。
+	// AskDepthQuick 快速联网问答（关闭深度思考或限制调用轮数）。
 	AskDepthQuick AskDepth = "quick"
-	// AskDepthDeep 深度思考与多跳检索回答。
+	// AskDepthDeep 深度思考与多跳检索问答。
 	AskDepthDeep AskDepth = "deep"
 )
 
-// ParseAskDepth 解析并校验综合回答深度枚举（空值默认 quick）。
+// ParseAskDepth 解析并校验联网问答深度枚举（空值默认 quick）。
 func ParseAskDepth(raw string) (AskDepth, error) {
 	v := strings.ToLower(strings.TrimSpace(raw))
 	switch v {
@@ -37,7 +37,7 @@ func ParseAskDepth(raw string) (AskDepth, error) {
 	}
 }
 
-// AskStage 标识综合回答执行过程中的可读阶段。
+// AskStage 标识联网问答执行过程中的可读阶段。
 type AskStage string
 
 const (
@@ -51,24 +51,24 @@ const (
 	AskStageAnswering AskStage = "answering"
 )
 
-// AskSink 接收综合回答过程中的阶段进度事件（不推送正文增量）；传 nil 表示调用方不需要进度。
+// AskSink 接收联网问答过程中的阶段进度事件（不推送正文增量）；传 nil 表示调用方不需要进度。
 type AskSink interface {
 	Progress(stage AskStage, detail string)
 }
 
-// AskRequest 定义一次综合回答请求的全部输入参数。
+// AskRequest 定义一次联网问答请求的全部输入参数。
 type AskRequest struct {
 	Question      string            // 用户问题，1～2000 字符
 	Depth         AskDepth          // quick | deep；空值取 ask.depth
 	Filters       Filters           // 仅 Sites / ExcludeSites / Freshness 参与；Lang 不参与
 	StrictFilters bool              // true 时禁止提示约束，不原生支持即跳过
-	Providers     []string          // 显式有序回答源；空则取 ask.providers / ask.providers_global
+	Providers     []string          // 显式有序问答源；空则取 ask.providers / ask.providers_global
 	MaxChars      int               // 回答正文字符预算，0 表示不限
 	Timeout       time.Duration     // 单次总超时覆盖，0 按 Depth 取默认超时
 	Options       map[string]string // 厂商专属扩展参数（如 xai.sources=web,x）
 }
 
-// Citation 描述综合回答关联的一条来源（含正文已引用与仅查阅两类）。
+// Citation 描述联网问答关联的一条来源（含正文已引用与仅查阅两类）。
 type Citation struct {
 	Index      int        `json:"index" jsonschema:"1-based citation index in answer text (0 if consulted only)"`
 	Title      string     `json:"title,omitempty" jsonschema:"Source page title when provided by upstream"`
@@ -90,7 +90,7 @@ func (c Citation) Clone() Citation {
 	return out
 }
 
-// Usage 记录单次综合回答调用的模型 Token 与服务端工具用量。
+// Usage 记录单次联网问答调用的模型 Token 与服务端工具用量。
 type Usage struct {
 	InputTokens     int64          `json:"input_tokens" jsonschema:"Prompt / input token count"`
 	OutputTokens    int64          `json:"output_tokens" jsonschema:"Completion / output token count"`
@@ -121,7 +121,7 @@ func (u *Usage) HasData() bool {
 	return u.InputTokens > 0 || u.OutputTokens > 0 || u.CachedTokens > 0 || u.ReasoningTokens > 0 || len(u.ToolCalls) > 0
 }
 
-// Answer 是输出信封中承载综合回答正文、引用列表与生效模型的领域对象。
+// Answer 是输出信封中承载回答正文、引用列表与生效模型的领域对象。
 type Answer struct {
 	Text      string     `json:"text" jsonschema:"Synthesized answer Markdown with normalized [N] citations"`
 	Citations []Citation `json:"citations" jsonschema:"Cited and consulted sources"`
@@ -143,7 +143,7 @@ func (a *Answer) Clone() *Answer {
 	return &out
 }
 
-// AskOutcome 是单个 Answerer 执行一次综合回答后的原始产出。
+// AskOutcome 是单个 Answerer 执行一次联网问答后的原始产出。
 // 与错误同时返回非 nil AskOutcome，表示上游已受理请求；可附带已知用量、费用或追踪 ID。
 type AskOutcome struct {
 	Text      string
@@ -167,14 +167,14 @@ type AnswerCaps struct {
 	FilterHints                  bool        // 非 --strict 下仍透传原始过滤条件，供多渠道适配器按各渠道能力择优原生应用
 }
 
-// Answerer 执行单轮联网综合回答并返回可核查的引用列表与用量。
+// Answerer 执行单轮联网问答并返回可核查的引用列表与用量。
 type Answerer interface {
 	Provider
 	AnswerCapabilities(req *AskRequest) (AnswerCaps, error)
 	Ask(ctx context.Context, req *AskRequest, sink AskSink) (*AskOutcome, error)
 }
 
-// SanitizeCitations 对综合回答来源执行 http/https 校验、URL 追踪剥离、规范去重合并、隐形字符清洗与稳定排序（已引用在前、仅查阅在后）。
+// SanitizeCitations 对联网问答来源执行 http/https 校验、URL 追踪剥离、规范去重合并、隐形字符清洗与稳定排序（已引用在前、仅查阅在后）。
 func SanitizeCitations(providerName string, items []Citation, cleanURLFn func(string) string, keyFn func(string) string) ([]Citation, []string) {
 	if len(items) == 0 {
 		return []Citation{}, nil

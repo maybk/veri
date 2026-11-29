@@ -219,7 +219,7 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 		cfg.Fetch.ProvidersGlobal = nil
 	}
 	// 用户显式指定了 ask.providers 而未显式指定 ask.providers_global 时，
-	// 关闭内置默认非中文回答分链，严格尊重用户指定的统一顺序。
+	// 关闭内置默认非中文问答分链，严格尊重用户指定的统一顺序。
 	if out.AskProvidersExplicit && !askGlobalDefined {
 		cfg.Ask.ProvidersGlobal = nil
 	}

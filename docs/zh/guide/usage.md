@@ -1,12 +1,12 @@
 # 使用指南
 
-本文面向日常使用 `veri` 的用户，涵盖零密钥网页读取、多厂商 API Key 配置、常用命令、AI Agent 接入以及升级与排查。
+本文面向日常使用 `veri` 的用户，涵盖零密钥网页读取、多厂商 API Key 配置、常用命令、AI Agent 接入以及升级、卸载与排查。
 
 - [零密钥开箱体验](#零密钥开箱体验)
 - [配置 API Key](#配置-api-key)
 - [常用命令速查](#常用命令速查)
 - [接入 AI Agent](#接入-ai-agent)
-- [版本升级与常见问题](#版本升级与常见问题)
+- [升级、卸载与常见问题](#升级卸载与常见问题)
 
 ## 零密钥开箱体验
 
@@ -49,7 +49,7 @@ veri doctor --live --yes
 
 | 标识 | 能力 | 免费额度 | 官方入口 |
 | --- | --- | --- | --- |
-| `deepseek` | 搜索、提取、回答 | 无免费档（搜/抓 ¥5 / 千次；回答按 Token 计费） | [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) |
+| `deepseek` | 搜索、提取、问答 | 无免费档（搜/抓 ¥5 / 千次；问答按 Token 计费） | [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) |
 | `keenable` | 搜索、提取 | 10 万次/月（免绑卡） | [Keenable Console](https://app.keenable.ai/console/api-keys) |
 | `zhihu` | 搜索 | 实名约 5,000 次/天（两池独立） | [知乎数据开放平台](https://developer.zhihu.com/profile) |
 | `exa` | 搜索、提取 | $10/月 + 新人礼 $10（免绑卡） | [Exa Dashboard](https://dashboard.exa.ai/api-keys) |
@@ -60,11 +60,11 @@ veri doctor --live --yes
 | `linkup` | 搜索、提取 | 补满至 $20/月（职业邮箱免绑卡） | [Linkup Console](https://app.linkup.so) |
 | `parallel` | 搜索、提取 | 赠金最高 $80（免绑卡）+ 绑卡 $5/月 | [Parallel Platform](https://platform.parallel.ai) |
 | `firecrawl` | 搜索、提取 | 1,000 credits/月（免绑卡，可自托管） | [Firecrawl Dashboard](https://www.firecrawl.dev/app/api-keys) |
-| `xai` | 回答 | 按量付费 | [xAI Console](https://console.x.ai) |
-| `openai` | 回答 | 按量付费 | [OpenAI Platform](https://platform.openai.com) |
-| `anthropic` | 回答 | 按量付费 | [Anthropic Console](https://console.anthropic.com) |
+| `xai` | 问答 | 按量付费 | [xAI Console](https://console.x.ai) |
+| `openai` | 问答 | 按量付费 | [OpenAI Platform](https://platform.openai.com) |
+| `anthropic` | 问答 | 按量付费 | [Anthropic Console](https://console.anthropic.com) |
 
-> 能力仅标注「回答」的厂商用于按需开启的 `ask`，不参与联网检索与网页提取。
+> 能力仅标注「问答」的厂商用于按需开启的 `ask`，不参与联网检索与网页提取。
 
 #### 特殊厂商说明
 
@@ -82,7 +82,7 @@ veri doctor --live --yes
 
 | 标识 | 免费额度与参考价格 | 适用场景与注意 |
 | --- | --- | --- |
-| `deepseek` | 无免费档；Search 与 Fetch 均 **¥5 / 1,000 次成功请求（¥0.005/次）**，失败与空结果不计费；回答按 Token 计费 | 中英文主力检索、Markdown 提取与联网综合回答（搜 100 QPS / 抓 25 QPS） |
+| `deepseek` | 无免费档；Search 与 Fetch 均 **¥5 / 1,000 次成功请求（¥0.005/次）**，失败与空结果不计费；问答按 Token 计费 | 中英文主力检索、Markdown 提取与联网问答（搜 100 QPS / 抓 25 QPS） |
 | `keenable` | **10 万次/月免费免绑卡**（搜/抓各计 1 次）；超额 $4 / 1,000 次（$0.004/次） | 超大免费月额通用检索与提取；默认策略留存查询与结果 |
 | `zhihu` / `zhihu_web` | 按实名控制台配额发放（每日 00:00 重置；社区实测实名后全网与站内两池独立，各约 5,000 次/天，未实名约 10 次/天） | 配 1 把 `zhihu` 密钥同时启用两源：`zhihu`（站内问答/专栏，中文 `-F` 默认纳入、`-s zhihu.com` 优先）与 `zhihu_web`（中文全网，`auto` 优先于站内） |
 | `exa` | **$10/月免费免绑卡**（每月 1 日重置）+ 新人礼 $10；超额 `auto` 搜 $7 / 1,000 次（$0.007/次，`lite` $0.004/次、`deep` $0.012/次）、抓 $1 / 1,000 页（$0.001/页） | 英文技术文档、语义检索与 PDF/正文提取；响应直出实收账单 |
@@ -93,9 +93,9 @@ veri doctor --live --yes
 | `linkup` | **每月自动补满至 $20**（职业邮箱免绑卡，公共邮箱需绑卡解锁；约 4,000 次 `fast` 搜，失败/无结果不计费）；超额 `fast`/`standard` 搜 $5 / 1,000 次（$0.005/次，`deep` $0.05/次）、抓 $0.001–$0.01/页 | 英文检索、HTML/PDF 与按需 JS 渲染提取（默认 `fast` 防误触高价） |
 | `parallel` | **注册赠金最高 $80（免绑卡，按邮箱域名分档，企业/工作邮箱高档、公共邮箱通常较低）**，绑卡另享 **$5/月免费**；超额 `turbo`/`fast` 搜与 Extract 均 $1 / 1,000 次（$0.001/次），`basic`/`advanced` $5 / 1,000 次（$0.005/次） | 英文与通用检索、域名/路径前缀过滤及 JS/PDF 提取；标准条款允许去标识化用于模型训练 |
 | `firecrawl` | **1,000 credits/月免费免绑卡**（1,000 页抓或 500 次搜，PDF 按页扣点）；支持开源免费自托管 | 高难反爬、动态渲染与自托管提取主力（`proxy=auto` 不加价） |
-| `xai` | 按 Token 与联网调用按量计费（响应直出实收账单） | 联网综合回答，支持网页与 X 检索、原生域名/账号/日期过滤及兼容中转 |
-| `openai` | 按 Token 与联网搜索按量计费（以官方或中转控制台为准） | 联网综合回答，默认 Responses API（支持域名白/黑名单），可切 Chat Completions 对接兼容网关 |
-| `anthropic` | 按 Token 与联网搜索按量计费（以官方或中转控制台为准） | 联网综合回答，官方支持域名与路径前缀过滤，也可对接 Anthropic 兼容中转 |
+| `xai` | 按 Token 与联网调用按量计费（响应直出实收账单） | 联网问答，支持网页与 X 检索、原生域名/账号/日期过滤及兼容中转 |
+| `openai` | 按 Token 与联网搜索按量计费（以官方或中转控制台为准） | 联网问答，默认 Responses API（支持域名白/黑名单），可切 Chat Completions 对接兼容网关 |
+| `anthropic` | 按 Token 与联网搜索按量计费（以官方或中转控制台为准） | 联网问答，官方支持域名与路径前缀过滤，也可对接 Anthropic 兼容中转 |
 | `github`（可选） | 公开接口免令牌免费；配置 Token 提高每小时限额并可访问授权私有仓库 | 结构化读取仓库、源码行范围、Issue、PR、Discussion、Commit 与 Release |
 
 > 以上免费额度与参考价格核实于 2026-11，上游资费、活动配额与适用条件随时可能调整，请以各官方控制台与定价页为准；`veri` 源码不内置刊例单价，仅在上游返回账单或用户配置 `price_*` 时估算成本。
@@ -218,7 +218,7 @@ veri ask --depth deep -o deepseek.effort=max "分析 Go 1.27 内存分配优化"
 
 # 域名与时间过滤（原生支持直接透传；不支持时自动转为提示词约束并核查引用）
 veri ask -s go.dev -t 30d --json "Go 近期安全修复"
-veri ask --strict -s go.dev "仅使用原生支持域名过滤的回答源"
+veri ask --strict -s go.dev "仅使用原生支持域名过滤的问答源"
 
 # 按扩展参数自动路由至对应源（如通过 xAI 检索指定 X 账号动态，自动收窄为 x 渠道并原生过滤日期）
 veri ask -o xai.handles=golang -t 30d "Recent @golang posts"
@@ -231,7 +231,7 @@ veri ask -q --format urls "Go 1.27 新特性" | veri fetch -
 
 ### MCP 服务端
 
-`veri mcp` 提供标准 stdio MCP 服务，默认暴露 `web_search` 与 `web_fetch` 工具并自带进程内短时缓存；如需开启 `web_ask`，配置至少一个回答源密钥并执行 `veri config set ask.enabled true`（或仅开 MCP：`veri config set ask.mcp.enabled true`）后重启客户端即可。
+`veri mcp` 提供标准 stdio MCP 服务，默认暴露 `web_search` 与 `web_fetch` 工具并自带进程内短时缓存；如需开启 `web_ask`，配置至少一个问答源密钥并执行 `veri config set ask.enabled true`（或仅开 MCP：`veri config set ask.mcp.enabled true`）后重启客户端即可。
 
 执行以下命令导出配置片段并粘贴到支持 MCP 的客户端配置中：
 
@@ -285,7 +285,7 @@ veri skill install --force    # 覆盖更新已存在的 SKILL.md
 veri skill print              # 直接输出内置 SKILL.md 原文
 ```
 
-## 版本升级与常见问题
+## 升级、卸载与常见问题
 
 ### 升级版本
 
@@ -306,6 +306,46 @@ brew upgrade veri                   # Homebrew（macOS / Linux）
 scoop update veri                   # Scoop（Windows）
 mise upgrade npm:@maybk/veri        # mise（或 mise upgrade github:maybk/veri）
 ```
+
+### 卸载
+
+**一键脚本或手动下载安装**
+
+```sh
+# macOS / Linux（默认仅移除 ~/.local/bin/veri，保留本地配置、密钥与缓存）
+curl -fsSL https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.sh | sh
+
+# 预览将删除的项目，或一并清理 ~/.config/veri 与 ~/.cache/veri
+curl -fsSL https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.sh | sh -s -- --dry-run
+curl -fsSL https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.sh | sh -s -- --purge
+```
+
+```powershell
+# Windows（PowerShell，默认移除 veri.exe 与脚本写入的用户 PATH，保留配置、密钥与缓存）
+irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1 | iex
+
+# 预览或一并清理 %USERPROFILE%\.config\veri 与 %USERPROFILE%\.cache\veri
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1))) -DryRun
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1))) -Purge
+```
+
+若安装到自定义目录，可通过 `--bin-dir <dir>`（Windows：`-InstallDir <dir>`）或环境变量 `VERI_INSTALL_DIR` 指定。
+
+**包管理器安装**
+
+```bash
+npm uninstall -g @maybk/veri        # npm（pnpm / bun 使用 remove -g）
+brew uninstall veri                 # Homebrew（macOS / Linux）
+scoop uninstall veri                # Scoop（Windows）
+mise uninstall npm:@maybk/veri      # mise（或 mise uninstall github:maybk/veri）
+```
+
+**可选数据与集成清理**
+
+- **配置与加密密钥**：`~/.config/veri`（Windows：`%USERPROFILE%\.config\veri`）。
+- **本地磁盘缓存**：`~/.cache/veri`（Windows：`%USERPROFILE%\.cache\veri`；也可先执行 `veri cache clear`）。
+- **Agent Skill**：`npx skills remove veri -g`（离线安装则删除 `~/.agents/skills/veri`）。
+- **MCP 客户端**：从宿主配置的 `mcpServers` 中手动移除 `"veri"` 条目。
 
 ### 常见问题
 

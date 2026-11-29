@@ -165,7 +165,7 @@ func TestOptionAutoRoutingAskAndSearch(t *testing.T) {
 			t.Fatalf("explicit -p must override auto-routing: env=%+v err=%v", envExp, err)
 		}
 
-		// 混用多个回答源专属参数时不自动定向，仍走默认顺序 deepseek
+		// 混用多个问答源专属参数时不自动定向，仍走默认顺序 deepseek
 		envMulti, err := r.Ask(t.Context(), &core.AskRequest{
 			Question: "multi opts",
 			Options: map[string]string{

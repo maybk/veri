@@ -20,7 +20,7 @@ const (
 	DefaultAnswerTimeout = spec.DefaultAnswerTimeout
 	// DefaultAnswerDeepTimeout 是 deep 深度默认总超时时间。
 	DefaultAnswerDeepTimeout = spec.DefaultAnswerDeepTimeout
-	// DefaultAnswerConcurrency 是综合回答独立闸门默认最大并发数。
+	// DefaultAnswerConcurrency 是联网问答独立闸门默认最大并发数。
 	DefaultAnswerConcurrency = spec.DefaultAnswerConcurrency
 	// DefaultDeepThinkingBudget 是 deep 深度默认扩展思考 Token 预算。
 	DefaultDeepThinkingBudget = spec.DefaultAnthropicDeepThinkingBudget

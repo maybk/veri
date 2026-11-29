@@ -84,7 +84,12 @@ winget install maybk.Veri
 
 ### Manual Download
 
-Prebuilt archives and `SHA256SUMS.txt` checksums are available on [GitHub Releases](https://github.com/maybk/veri/releases); script or manual binary installs can check and upgrade via `veri update`. To build from source, see the [Development & Build Guide](./docs/zh/dev/build.md) (Chinese).
+Prebuilt archives and `SHA256SUMS.txt` are available on [GitHub Releases](https://github.com/maybk/veri/releases). To build from source, see the [Development & Build Guide](./docs/zh/dev/build.md) (Chinese).
+
+### Upgrade & Uninstall
+
+- **Upgrade**: run `veri update` for script or manual installs, or use your package manager.
+- **Uninstall**: covers uninstall scripts and package managers; see [Usage Guide · Uninstalling](./docs/en/guide/usage.md#uninstalling).
 
 ## 🚀 Quick Start
 

@@ -313,12 +313,12 @@ func (r *Router) ActiveSearchChainGlobal() []string {
 	return global
 }
 
-// ActiveAskChain 返回中文或统一问答模式实际执行的已启用回答链顺序（不含未列出的额外源）。
+// ActiveAskChain 返回中文或统一问答模式实际执行的已启用问答链顺序（不含未列出的额外源）。
 func (r *Router) ActiveAskChain() []string {
 	return r.filterEnabledAnswerers(r.opts.AnswerProviders)
 }
 
-// ActiveAskChainGlobal 返回非中文问题实际执行的回答链顺序；当未启用独立非中文分链或顺序与主链相同时返回 nil。
+// ActiveAskChainGlobal 返回非中文问题实际执行的问答链顺序；当未启用独立非中文分链或顺序与主链相同时返回 nil。
 func (r *Router) ActiveAskChainGlobal() []string {
 	if len(r.opts.AnswerProvidersGlobal) == 0 {
 		return nil

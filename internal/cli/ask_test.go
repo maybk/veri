@@ -117,7 +117,7 @@ func TestAskCommandEndToEnd(t *testing.T) {
 		t.Fatalf("ask urls exit=%d stdout=%q stderr=%q", code, out.String(), errBuf.String())
 	}
 
-	// 4. --strict 跳过非原生回答源返回退出码 2 且带参数化中文提示（含缺失维度 sites）。
+	// 4. --strict 跳过非原生问答源返回退出码 2 且带参数化中文提示（含缺失维度 sites）。
 	out.Reset()
 	errBuf.Reset()
 	code = ExecuteContext(context.Background(),
@@ -179,7 +179,7 @@ func TestAskCommandEndToEnd(t *testing.T) {
 		t.Fatalf("expected localized zh auto-routed note: code=%d stderr=%s", code, errBuf.String())
 	}
 
-	// 8. 无回答源或自动定向目标未启用时，中文报错与修复提示完全本地化且仅推荐回答源（绝不误推 keenable/exa）。
+	// 8. 无问答源或自动定向目标未启用时，中文报错与修复提示完全本地化且仅推荐问答源（绝不误推 keenable/exa）。
 	out.Reset()
 	errBuf.Reset()
 	code = ExecuteContext(context.Background(),
@@ -190,7 +190,7 @@ func TestAskCommandEndToEnd(t *testing.T) {
 			}
 			return ""
 		})
-	if code != clikit.ExitConfig || !strings.Contains(errBuf.String(), "当前没有已启用的回答源") || !strings.Contains(errBuf.String(), "xai") || strings.Contains(errBuf.String(), "keenable") {
+	if code != clikit.ExitConfig || !strings.Contains(errBuf.String(), "当前没有已启用的问答源") || !strings.Contains(errBuf.String(), "xai") || strings.Contains(errBuf.String(), "keenable") {
 		t.Fatalf("expected localized answer-specific no_provider error: code=%d stderr=%s", code, errBuf.String())
 	}
 
@@ -319,7 +319,7 @@ func TestDoctorTieredReadinessCombinations(t *testing.T) {
 		t.Fatalf("expected ask_cli_enabled & ask_mcp_enabled true and empty ask_chain_global with single answerer: code=%d rep=%+v", codeOnJSON, repOn)
 	}
 
-	// 同时配置 deepseek + xai 时，doctor 展示中文/非中文双回答路由并在 --json 中输出 ask_chain_global。
+	// 同时配置 deepseek + xai 时，doctor 展示中文/非中文双问答路由并在 --json 中输出 ask_chain_global。
 	envDual := func(k string) string {
 		switch k {
 		case spec.EnvDeepSeekAPIKey:

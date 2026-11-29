@@ -339,7 +339,7 @@ func DefaultFetchProvidersGlobal() []string {
 	}
 }
 
-// DefaultAnswerProviders 返回内置默认综合回答路由链（中文问题优先）的独立副本。
+// DefaultAnswerProviders 返回内置默认联网问答路由链（中文问题优先）的独立副本。
 func DefaultAnswerProviders() []string {
 	return []string{
 		ProviderDeepSeek,
@@ -349,7 +349,7 @@ func DefaultAnswerProviders() []string {
 	}
 }
 
-// DefaultAnswerProvidersGlobal 返回非中文问题使用的默认综合回答顺序
+// DefaultAnswerProvidersGlobal 返回非中文问题使用的默认联网问答顺序
 // （仅在用户未显式配置 ask.providers 与 ask.providers_global 时生效）。
 func DefaultAnswerProvidersGlobal() []string {
 	return []string{

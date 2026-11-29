@@ -30,7 +30,7 @@ func classifyFetchError(status int, h http.Header, body []byte) *core.Error {
 	return se
 }
 
-// classifyAskError 将 DeepSeek 综合回答 HTTP 错误统一委托给 llmwire 标准分类器（覆盖内容审核、鉴权、欠费、限流与 404 模型提示）。
+// classifyAskError 将 DeepSeek 联网问答 HTTP 错误统一委托给 llmwire 标准分类器（覆盖内容审核、鉴权、欠费、限流与 404 模型提示）。
 func classifyAskError(status int, _ http.Header, body []byte) *core.Error {
 	return llmwire.ClassifyStandardHTTPError(ProviderName, status, body, deepseekAskErrorHints)
 }

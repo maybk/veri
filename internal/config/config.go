@@ -56,7 +56,7 @@ type FetchConfig struct {
 	MaxChars        int      `toml:"max_chars" json:"max_chars"`
 }
 
-// AskConfig 控制联网检索合成回答总开关、默认回退链、深度、超时、过滤策略及 CLI / MCP 分域覆写。
+// AskConfig 控制联网问答总开关、默认回退链、深度、超时、过滤策略及 CLI / MCP 分域覆写。
 type AskConfig struct {
 	Enabled         bool         `toml:"enabled" json:"enabled"`
 	Providers       []string     `toml:"providers" json:"providers"`

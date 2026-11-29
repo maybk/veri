@@ -16,7 +16,7 @@ import (
 	"veri/internal/textnorm"
 )
 
-// Ask 调用 Anthropic Messages API（POST /messages, stream: true）执行联网综合回答。
+// Ask 调用 Anthropic Messages API（POST /messages, stream: true）执行联网问答。
 func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskSink) (*core.AskOutcome, error) {
 	if req == nil || strings.TrimSpace(req.Question) == "" {
 		return nil, core.NewError(core.CodeInvalidArgument, "question must not be empty").WithProvider(ProviderName)

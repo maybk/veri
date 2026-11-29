@@ -35,9 +35,9 @@
 # providers = ["deepseek", "xai", "openai", "anthropic"] # 默认问答链（中文优先）
 # providers_global = ["xai", "openai", "anthropic", "deepseek"] # 非中文问答链（设 [] 关闭）
 # depth = "quick"                         # quick | deep
-# timeout = "120s"                        # quick 深度整次回答超时
-# deep_timeout = "300s"                   # deep 深度整次回答超时
-# strict_filters = false                  # true 时仅路由原生支持所传过滤条件的回答源
+# timeout = "120s"                        # quick 深度单次问答超时
+# deep_timeout = "300s"                   # deep 深度单次问答超时
+# strict_filters = false                  # true 时仅路由原生支持所传过滤条件的问答源
 
 # [ask.cli]
 ## enabled = true                         # 可选覆写：仅开关 CLI `veri ask`（未设继承 ask.enabled）
@@ -69,7 +69,7 @@
 # fetch_max_chars = 30000
 # content_max_chars = 3000                # 单条结果正文上限
 # max_count = 20
-# ask_max_chars = 12000                   # web_ask 单次回答字符预算上限
+# ask_max_chars = 12000                   # web_ask 回答正文字符上限
 
 # [network]
 # proxy = ""                                           # 为空时遵循 HTTPS_PROXY / HTTP_PROXY / NO_PROXY
@@ -151,7 +151,7 @@
 # concurrency = 2
 
 # [providers.xai]
-# api_key = "env:XAI_API_KEY"             # xAI Responses API（联网综合回答，支持官方与兼容中转端点）
+# api_key = "env:XAI_API_KEY"             # xAI Responses API（联网问答，支持官方与兼容中转端点）
 # base_url = "https://api.x.ai/v1"
 # sources = ["web", "x"]                  # web | x（默认同时启用；传 -s 收窄为 web，传 xai.handles 收窄为 x；支持 -o xai.sources 覆写）
 # ask_concurrency = 2
@@ -162,7 +162,7 @@
 ## cf-aig-authorization = "vault:cf_aig_token"
 
 # [providers.openai]
-# enabled = true                          # OpenAI 联网综合回答源（支持官方与兼容网关/中转）
+# enabled = true                          # OpenAI 联网问答源（支持官方与兼容网关/中转）
 # api_key = "env:OPENAI_API_KEY"
 # base_url = "https://api.openai.com/v1"  # 兼容中转示例：https://openrouter.ai/api/v1
 # wire_api = "responses"                  # responses（默认，官方推荐）| chat_completions
@@ -177,7 +177,7 @@
 ## cf-aig-authorization = "vault:cf_aig_token"
 
 # [providers.anthropic]
-# enabled = true                          # Anthropic 联网综合回答源（支持官方 Claude 与兼容中转端点）
+# enabled = true                          # Anthropic 联网问答源（支持官方 Claude 与兼容中转端点）
 # api_key = "env:ANTHROPIC_API_KEY"
 # base_url = "https://api.anthropic.com/v1" # 兼容中转示例：https://api.deepseek.com/anthropic/v1
 # auth_header = "x-api-key"               # x-api-key（标准默认）| authorization（仅接受 Bearer 的网关）

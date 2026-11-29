@@ -33,7 +33,7 @@ type fetchWireResp struct {
 	Content string `json:"content"`
 }
 
-// --- Chat Completions 联网回答（Ask）DeepSeek 专属传输结构（通用流式帧复用 internal/llmwire/completions） ---
+// --- Chat Completions 联网问答（Ask）DeepSeek 专属传输结构（通用流式帧复用 internal/llmwire/completions） ---
 
 type askWireReq struct {
 	Model           string           `json:"model"`

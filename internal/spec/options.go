@@ -267,7 +267,7 @@ var optionOwners = map[string]OptionOwner{
 	OptFirecrawlMaxPages:      {Provider: ProviderFirecrawl, Role: RoleFetch},
 	OptFirecrawlMaxPagesAlias: {Provider: ProviderFirecrawl, Role: RoleFetch},
 
-	// 回答扩展参数
+	// 问答扩展参数
 	OptDeepSeekEffort:           {Provider: ProviderDeepSeek, Role: RoleAsk},
 	OptDeepSeekEffortAlias:      {Provider: ProviderDeepSeek, Role: RoleAsk},
 	OptXAISources:               {Provider: ProviderXAI, Role: RoleAsk},
