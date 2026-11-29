@@ -33,13 +33,11 @@ func (f *fakeAnswerer) Ask(ctx context.Context, req *core.AskRequest, sink core.
 }
 
 func TestRouterAskFallbackPolicyNoFallbackAndTruncation(t *testing.T) {
-	// 1. 瞬态故障自动回退至下一源，并汇总前序已发生的用量
+	// 1. 明确未受理的请求自动回退至下一源。
 	p1 := &fakeAnswerer{
 		name: "p1",
 		fn: func(context.Context, *core.AskRequest, core.AskSink) (*core.AskOutcome, error) {
-			return &core.AskOutcome{
-				Usage: &core.Usage{InputTokens: 500, OutputTokens: 10},
-			}, core.NewError(core.CodeUpstreamUnavailable, "midstream drop").WithProvider("p1")
+			return nil, core.NewError(core.CodeUpstreamUnavailable, "service unavailable").WithProvider("p1").WithStatus(503)
 		},
 	}
 	p2 := &fakeAnswerer{
@@ -59,8 +57,8 @@ func TestRouterAskFallbackPolicyNoFallbackAndTruncation(t *testing.T) {
 	if err != nil || !env.OK || !env.Meta.FallbackUsed || !env.Meta.Truncated {
 		t.Fatalf("expected fallback + truncation success, env=%+v err=%v", env, err)
 	}
-	if len(env.Meta.Providers) != 2 || env.Meta.Providers[0].Usage == nil || env.Meta.Providers[0].Usage.InputTokens != 500 {
-		t.Fatalf("expected first failed provider usage preserved, got %+v", env.Meta.Providers)
+	if len(env.Meta.Providers) != 2 || env.Meta.Providers[0].Usage != nil {
+		t.Fatalf("expected first failed provider without usage, got %+v", env.Meta.Providers)
 	}
 	if len(env.Answer.Citations) != 1 || env.Meta.Cost[0].Micros != 12000 {
 		t.Fatalf("expected full citations and cost preserved, got answer=%+v cost=%+v", env.Answer, env.Meta.Cost)
@@ -396,5 +394,76 @@ func TestRouterAskLanguageAwareGlobalChain(t *testing.T) {
 	envFallback, err := rUnconfiguredGlobal.Ask(t.Context(), &core.AskRequest{Question: "What is new in Go 1.27?"}, nil)
 	if err != nil || !envFallback.OK || envFallback.Answer.Text != "from deepseek" {
 		t.Fatalf("unconfigured global chain should fall back to primary: env=%+v err=%v", envFallback, err)
+	}
+}
+
+func TestRouterAskDoesNotFallbackAfterAcceptance(t *testing.T) {
+	first := &fakeAnswerer{
+		name: "first",
+		fn: func(context.Context, *core.AskRequest, core.AskSink) (*core.AskOutcome, error) {
+			return &core.AskOutcome{Usage: &core.Usage{InputTokens: 500}},
+				core.NewError(core.CodeUpstreamUnavailable, "midstream disconnect")
+		},
+	}
+	second := &fakeAnswerer{name: "second", fn: func(context.Context, *core.AskRequest, core.AskSink) (*core.AskOutcome, error) {
+		return &core.AskOutcome{Text: "backup"}, nil
+	}}
+	r := New(Options{AnswerProviders: []string{"first", "second"}}, []core.Provider{first, second})
+	env, err := r.Ask(t.Context(), &core.AskRequest{Question: "Fixture question"}, nil)
+	if second.calls != 0 || err == nil || env.OK || env.Error.Retryable {
+		t.Fatalf("accepted request must not be replayed, backup calls=%d env=%+v err=%v", second.calls, env, err)
+	}
+	if len(env.Meta.Providers) != 1 || env.Meta.Providers[0].Usage == nil || env.Meta.Providers[0].Usage.InputTokens != 500 {
+		t.Fatalf("partial usage must be preserved: %+v", env.Meta.Providers)
+	}
+	if se := core.AsError(err); se.HintKey != "hint.ask_possible_charge" {
+		t.Fatalf("expected ask_possible_charge hint key, got %+v", se)
+	}
+
+	// 请求已发出但未收到响应（MayBeBilled 且无用量）：同样禁止回退并附带 usage_unknown 与扣费提示。
+	second.calls = 0
+	dropped := &fakeAnswerer{
+		name: "dropped",
+		fn: func(context.Context, *core.AskRequest, core.AskSink) (*core.AskOutcome, error) {
+			return nil, core.NewError(core.CodeUpstreamUnavailable, "EOF after headers").WithPossibleCharge()
+		},
+	}
+	r2 := New(Options{AnswerProviders: []string{"dropped", "second"}}, []core.Provider{dropped, second})
+	env2, err2 := r2.Ask(t.Context(), &core.AskRequest{Question: "Fixture question"}, nil)
+	if second.calls != 0 || err2 == nil || env2.OK || !slices.Contains(env2.Meta.Notes, "usage_unknown") || core.AsError(err2).HintKey != "hint.ask_possible_charge" {
+		t.Fatalf("possible-charge disconnect must not fallback and must mark usage_unknown: backup=%d env=%+v err=%+v", second.calls, env2, err2)
+	}
+}
+
+func TestRouterAskNoSourcesNote(t *testing.T) {
+	cited := core.Citation{Index: 1, URL: "https://example.org/cited", Cited: true}
+	consulted := core.Citation{URL: "https://example.org/consulted"}
+	for _, tc := range []struct {
+		name      string
+		citations []core.Citation
+		wantNote  bool
+	}{
+		{name: "none", wantNote: true},
+		{name: "consulted", citations: []core.Citation{consulted}, wantNote: false},
+		{name: "cited", citations: []core.Citation{cited, consulted}, wantNote: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &fakeAnswerer{
+				name: "fixture",
+				caps: core.AnswerCaps{Sites: 1},
+				fn: func(context.Context, *core.AskRequest, core.AskSink) (*core.AskOutcome, error) {
+					return &core.AskOutcome{Text: "Fixture answer", Citations: tc.citations}, nil
+				},
+			}
+			r := New(Options{AnswerProviders: []string{p.name}}, []core.Provider{p})
+			req := &core.AskRequest{Question: "Fixture question", StrictFilters: true, Filters: core.Filters{Sites: []string{"example.org"}}}
+			env, err := r.Ask(t.Context(), req, nil)
+			if err != nil || !env.OK || env.Answer == nil {
+				t.Fatalf("unexpected answer result: env=%+v err=%v", env, err)
+			}
+			if slices.Contains(env.Meta.Notes, spec.AskNoteNoSources) != tc.wantNote {
+				t.Fatalf("unexpected notes: %v (wantNoSources=%v)", env.Meta.Notes, tc.wantNote)
+			}
+		})
 	}
 }

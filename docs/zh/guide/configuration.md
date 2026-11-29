@@ -135,7 +135,7 @@ veri config path                               # 输出生效的配置文件路�
 | `providers.openai.wire_api` / `auth_header` / `web_search_tool` | `"responses"` / `"authorization"` / `"web_search"` | OpenAI 协议（`responses` / `chat_completions`）、鉴权头（`authorization` / `api-key` / `x-api-key`）与搜索工具（`web_search` / `web_search_preview` / `none`） |
 | `providers.openai.quick_model` / `deep_model` / `deep_effort` | 按协议默认 / `"high"` | 模型覆写及 `responses` + `deep` 推理档位（`""` / `none` 关闭，`low` / `medium` / `high`） |
 | `providers.anthropic.auth_header` / `web_search_tool` | `"x-api-key"` / `"web_search_20250305"` | 鉴权头（`x-api-key` / `authorization`）与服务端搜索工具名（中转按需覆写） |
-| `providers.anthropic.quick_model` / `deep_model` / `max_uses` / `deep_thinking_budget` | 官方默认 / `0` / `4096` | 模型覆写、单次搜索次数上限（`0` 跟随默认，上限 `50`）与 `deep` 思考预算（`0` 或 `>= 1024`） |
+| `providers.anthropic.quick_model` / `deep_model` / `max_uses` / `deep_thinking_budget` | 官方默认 / `0` / `4096` | 模型覆写、单次搜索上限（`0` 跟随默认，最高 `50`）与旧版模型 `deep` 思考预算（`0` 或 `>= 1024`；Claude 4.6+ 用自适应思考） |
 | `providers.<name>.qps` | `0` | 可选进程内速率限制（`0` 表示不限速） |
 | `providers.<name>.price_*` | `""` | 可选成本估算单价（如 `USD:0.005`、`CNY:0.005`）；未配置且上游未返回账单时不展示费用 |
 
@@ -183,7 +183,7 @@ veri config path                               # 输出生效的配置文件路�
 
 ## 安全与可靠性机制
 
-1. **SSRF 防护、内网隔离与透明代理兼容**：本地网页抓取在拨号阶段校验目标 IP 并逐跳复验重定向，默认拦截回环、私网、链路本地、云元数据（`169.254.169.254`）与 CGNAT 地址；仅对普通公网域名放行 `network.fake_ip_cidrs` 静态白名单与自动识别的透明代理 Fake-IP 网段，IP 字面量及 `.local` / `.internal` 等内网保留主机名始终拦截。本机与内网目标仅在本地处理，严禁向外部云端提取源转发；GitHub 与各厂商固定 API 端点均阻断 HTTPS 降级、回环跳转与跨源凭据泄露。
+1. **SSRF 防护、内网隔离与透明代理兼容**：本地网页抓取在拨号阶段校验目标 IP 并逐跳复验重定向，默认拦截回环、私网、链路本地、云元数据（`169.254.169.254`）与 CGNAT 地址；仅对普通公网域名放行 `network.fake_ip_cidrs` 静态白名单与自动识别的透明代理 Fake-IP 网段，IP 字面量及 `.local` / `.internal` 等内网保留主机名始终拦截。本机与内网目标仅在本地处理，严禁发往外部云端源；GitHub 与各厂商 API 端点阻断 HTTPS 降级与回环跳转，跨源重定向仅放行无请求体的 `GET` / `HEAD` 并剥离鉴权与自定义头。
 2. **计费安全重试与冷却轮换**：请求发出后若发生读超时或连接中断，客户端禁止自动重放以防重复扣费；仅对明确未扣费的 `408 / 429 / 500 / 502 / 503 / 504 / 529` 或池内备用密钥最多重试 1 次，并按限流、欠费、鉴权失败分级冷却隔离。
 3. **全链路凭据脱敏与权限审计**：`veri config show`（含 `--overrides`）、`veri config get`、错误提示与诊断日志自动遮蔽已知密钥、认证头、代理密码与敏感查询参数；`veri config set` 拒绝写入明文 `api_key` / `token`；若含明文密钥的配置文件或凭据库权限过宽（Unix 宽于 `0600` 或 Windows ACL 向非受信任账户开放），启动与 `veri doctor` 均会告警。
 4. **外部网页内容隔离与隐形注入清洗**：MCP 文本输出默认包裹在带单次随机边界标识的 `<untrusted_web_content id="...">` 标签内并转义内嵌同名标签以防伪造提前闭合；同时剥离不可见格式控制符/变体选择符与零可见度 CSS 隐藏节点，降低间接提示注入风险。

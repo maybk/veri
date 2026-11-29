@@ -186,7 +186,7 @@
 ## quick_model = "claude-haiku-5-5"       # 兼容中转按端点实际模型名覆写（如 "deepseek-flash"）
 ## deep_model = "claude-sonnet-5-5"
 ## max_uses = 0                           # 0 表示按深度默认（quick=3, deep=10；仅标准 web_search_* 工具生效）
-## deep_thinking_budget = 4096
+## deep_thinking_budget = 4096            # 旧版 Claude 及未识别模型的 deep 思考预算（Claude 4.6+ 用自适应思考）
 ## [providers.anthropic.custom_headers]   # 仅在网关/中转要求额外请求头时配置（推荐 veri key set vault:<name> 加密保存）
 ## cf-aig-authorization = "vault:cf_aig_token"
 

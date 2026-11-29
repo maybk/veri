@@ -6,6 +6,7 @@ import (
 
 	"veri/clikit/redact"
 	"veri/internal/core"
+	"veri/internal/textnorm"
 )
 
 // ScrubText 使用应用内已加载密钥表与通用凭据规则对任意文本脱敏（接收者为 nil 时仍执行通用 URL 与认证头清洗）。
@@ -100,6 +101,7 @@ func (a *App) scrubEnvelopeSecrets(env *core.Envelope) {
 		env.Meta.Notes[i] = a.ScrubText(env.Meta.Notes[i])
 	}
 	for i := range env.Meta.Providers {
+		env.Meta.Providers[i].RequestID = a.ScrubText(textnorm.CleanInline(env.Meta.Providers[i].RequestID))
 		if env.Meta.Providers[i].Error != nil {
 			env.Meta.Providers[i].Error.Message = a.ScrubText(env.Meta.Providers[i].Error.Message)
 			env.Meta.Providers[i].Error.Hint = a.ScrubText(env.Meta.Providers[i].Error.Hint)

@@ -144,6 +144,7 @@ func (a *Answer) Clone() *Answer {
 }
 
 // AskOutcome 是单个 Answerer 执行一次综合回答后的原始产出。
+// 与错误同时返回非 nil AskOutcome，表示上游已受理请求；可附带已知用量、费用或追踪 ID。
 type AskOutcome struct {
 	Text      string
 	Citations []Citation

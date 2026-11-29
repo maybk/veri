@@ -17,7 +17,8 @@
 - `fetch_plan.go`：`api_first`（默认）、`smart_local`、`local_only`、`api_only` 提取序列编排与 PDF / 动态渲染重排。
 - `fetch_exec.go`：提取序列执行、404 独立确认短路、挑战盾升档与低质量优雅保底。
 - `health.go`：按角色与厂商隔离的进程内瞬态故障与配额/鉴权失效软降权熔断器。
-- `ask.go`：综合回答语种分链回退路由、请求校验与正文预算截断。
+- `ask.go`：综合回答执行、计费安全回退、无来源提示与预算截断。
+- `ask_chain.go`：综合回答语种分链、显式选源与扩展参数自动定向。
 - `ask_filters.go`：综合回答三档过滤规划（原生 / 提示约束 / 严格跳过）、约束块构造与引用核查。
 - `option_route.go`：基于厂商专属扩展参数（`-o` / `options`）的单源自动定向与融合池纳入推断。
 - `page.go`：围栏代码块安全的 Unicode 码点流式分页续读（`SlicePage`）。

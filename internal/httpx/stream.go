@@ -7,8 +7,10 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/http/httptrace"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"veri/internal/core"
@@ -156,14 +158,20 @@ func (c *Client) DoStream(
 			httpReq.Header.Set("Cache-Control", "no-cache")
 		}
 
-		resp, doErr := c.Do(httpReq)
+		var wroteHeaders atomic.Bool
+		trace := &httptrace.ClientTrace{WroteHeaders: func() { wroteHeaders.Store(true) }}
+		resp, doErr := c.Do(httpReq.WithContext(httptrace.WithClientTrace(streamCtx, trace)))
 		if doErr != nil {
 			cancelStream(nil)
 			if cancelTotal != nil {
 				cancelTotal()
 			}
-			// 计费安全红线：请求已发出但未收到响应时严禁自动重放。
-			return nil, core.AsError(doErr).WithProvider(spec.ProviderName)
+			se := core.AsError(doErr).WithProvider(spec.ProviderName)
+			// 请求头开始写入后收不到响应时，上游可能已受理。
+			if wroteHeaders.Load() && se.Code != core.CodeBlockedByPolicy {
+				se = se.WithPossibleCharge()
+			}
+			return nil, se
 		}
 
 		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
@@ -196,7 +204,11 @@ func (c *Client) DoStream(
 		}
 
 		// 收到 2xx 后进入流读取阶段：绝不再重试。
-		reqID := extractRequestID(resp.Header)
+		streamResp := &StreamResponse{
+			StatusCode: resp.StatusCode,
+			Headers:    resp.Header,
+			RequestID:  extractRequestID(resp.Header),
+		}
 		if !isSSEContentType(resp.Header.Get("Content-Type")) {
 			respBody, readErr := ReadBodyLimited(resp, DefaultAPIResponseMaxBytes)
 			_ = resp.Body.Close()
@@ -205,19 +217,23 @@ func (c *Client) DoStream(
 				cancelTotal()
 			}
 			if readErr != nil {
-				return nil, core.AsError(readErr).WithProvider(spec.ProviderName)
+				return streamResp, core.AsError(readErr).WithProvider(spec.ProviderName).WithStatus(resp.StatusCode).WithPossibleCharge()
 			}
 			if spec.InspectBody != nil {
 				if classified := spec.InspectBody(resp.StatusCode, resp.Header, respBody); classified != nil {
 					classified = classified.WithProvider(spec.ProviderName).WithStatus(resp.StatusCode)
 					reportKeyFailure(pool, requireKey, lease.ID, classified.Code, 0)
-					return nil, classified
+					// 兼容中转常以 HTTP 200 JSON 返回鉴权、余额、限流或参数拒单：明确未受理，允许冷却换源而不误标已计费。
+					if isExplicitUnbilledError(classified.Code) {
+						return nil, classified
+					}
+					return streamResp, classified.WithPossibleCharge()
 				}
 			}
-			return nil, core.NewError(
+			return streamResp, core.NewError(
 				core.CodeUpstreamBadResponse,
 				fmt.Sprintf("unexpected non-SSE Content-Type %q from upstream", strings.TrimSpace(resp.Header.Get("Content-Type"))),
-			).WithProvider(spec.ProviderName).WithStatus(resp.StatusCode)
+			).WithProvider(spec.ProviderName).WithStatus(resp.StatusCode).WithPossibleCharge()
 		}
 
 		streamErr := consumeSSEStream(ctx, reqCtx, streamCtx, cancelStream, resp.Body, idleTimeout, maxBytes, maxEventBytes, spec.ProviderName, onEvent)
@@ -227,17 +243,12 @@ func (c *Client) DoStream(
 			cancelTotal()
 		}
 
-		streamResp := &StreamResponse{
-			StatusCode: resp.StatusCode,
-			Headers:    resp.Header,
-			RequestID:  reqID,
-		}
 		if streamErr != nil {
 			innerErr := streamErr
 			if stopErr, ok := errors.AsType[*streamStopError](streamErr); ok && stopErr.err != nil {
 				innerErr = stopErr.err
 			}
-			se := core.AsError(innerErr).WithProvider(spec.ProviderName)
+			se := core.AsError(innerErr).WithProvider(spec.ProviderName).WithStatus(resp.StatusCode).WithPossibleCharge()
 			reportKeyFailure(pool, requireKey, lease.ID, se.Code, 0)
 			return streamResp, se
 		}
@@ -384,6 +395,19 @@ type limitedStreamReader struct {
 	r        io.Reader
 	maxBytes int64
 	read     int64
+}
+
+func isExplicitUnbilledError(code core.Code) bool {
+	switch code {
+	case core.CodeAuthFailed,
+		core.CodeInsufficientBalance,
+		core.CodeRateLimited,
+		core.CodeInvalidArgument,
+		core.CodeNotEnabled:
+		return true
+	default:
+		return false
+	}
 }
 
 func (l *limitedStreamReader) Read(p []byte) (int, error) {

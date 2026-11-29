@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -124,9 +125,24 @@ func (r *Router) Ask(ctx context.Context, rawReq *core.AskRequest, sink core.Ask
 		}
 
 		if callErr != nil {
-			se := core.AsError(callErr)
+			// 上游错误可能跨调用共享，补充路由上下文前复制。
+			providerErr := *core.AsError(callErr)
+			if providerErr.Params != nil {
+				providerErr.Params = maps.Clone(providerErr.Params)
+			}
+			se := &providerErr
 			if se.Provider == "" {
 				se = se.WithProvider(a.Name())
+			}
+			if se.MayBeBilled || out != nil {
+				se = se.WithPossibleCharge()
+				if repUsage == nil {
+					notes = append(notes, "usage_unknown")
+				}
+				if se.Hint == "" && se.Code != core.CodeBlockedByPolicy && !isContextCanceled(ctx, callErr) {
+					se = se.WithHint("The provider may have accepted and billed this request; check upstream usage before retrying.").
+						WithHintKey("hint.ask_possible_charge")
+				}
 			}
 			// 调用方主动取消（如 Ctrl+C / MCP 取消）绝不计入健康熔断故障次数。
 			if !isContextCanceled(ctx, callErr) {
@@ -148,11 +164,6 @@ func (r *Router) Ask(ctx context.Context, rawReq *core.AskRequest, sink core.Ask
 				Error:     se.ToErrorInfo(),
 				RequestID: repReqID,
 			})
-			// 仅在网络中断/超时或已建连响应后缺失用量时标记 usage_unknown，避免 HTTP 502/503/529 未计费回退误报。
-			maybeBilled := se.Status == 0 || se.Status < 400 || repReqID != ""
-			if repUsage == nil && maybeBilled && (se.Code == core.CodeUpstreamTimeout || se.Code == core.CodeUpstreamUnavailable) {
-				notes = append(notes, "usage_unknown")
-			}
 			if strategy == core.StrategySingle || !core.ShouldFallback(se) || isContextCanceled(ctx, callErr) {
 				return buildAskErrorEnvelope(req.Question, string(strategy), reports, idx > 0, costs, notes, start, se), se
 			}
@@ -188,6 +199,9 @@ func (r *Router) Ask(ctx context.Context, rawReq *core.AskRequest, sink core.Ask
 			if c.Cited {
 				citedCount++
 			}
+		}
+		if len(citations) == 0 {
+			notes = append(notes, spec.AskNoteNoSources)
 		}
 		reports = append(reports, core.ProviderReport{
 			Name:      a.Name(),
@@ -299,75 +313,6 @@ func (r *Router) normalizeAskRequest(rawReq *core.AskRequest) (core.AskRequest, 
 		Freshness:    req.Filters.Freshness,
 	}
 	return req, nil
-}
-
-func (r *Router) selectAskChain(req *core.AskRequest) ([]core.Answerer, core.Strategy, []string, error) {
-	strategy := core.StrategyAuto
-	if len(req.Providers) == 1 {
-		strategy = core.StrategySingle
-	}
-	explicit := len(req.Providers) > 0
-	var (
-		chain []core.Answerer
-		notes []string
-		err   error
-	)
-	if explicit {
-		chain, err = r.resolveAnswerers(req.Providers, len(req.Providers) == 1)
-		if err != nil {
-			return nil, strategy, nil, err
-		}
-	} else if target, keys, ok := inferProviderFromOptions(req.Options, spec.RoleAsk); ok {
-		a, enabled := r.answerers[canonicalProviderKey(target)]
-		if !enabled {
-			return nil, strategy, nil, inferredProviderDisabledError("answer", target, keys)
-		}
-		strategy = core.StrategySingle
-		chain = []core.Answerer{a}
-		notes = []string{fmt.Sprintf("auto-routed to %s based on option(s): %s", target, strings.Join(keys, ", "))}
-		return chain, strategy, notes, nil
-	} else if len(r.opts.AnswerProvidersGlobal) > 0 && isNonChineseQuery(req.Question, nil) {
-		chain, _ = r.resolveAnswerers(r.opts.AnswerProvidersGlobal, false)
-		if len(chain) == 0 {
-			chain, _ = r.resolveAnswerers(r.opts.AnswerProviders, false)
-		}
-	} else {
-		chain, _ = r.resolveAnswerers(r.opts.AnswerProviders, false)
-	}
-
-	if len(chain) == 0 {
-		if explicit {
-			return nil, strategy, nil, requestedProvidersUnavailableError("answer", req.Providers)
-		}
-		return nil, strategy, nil, noAnswerProviderError()
-	}
-	if !explicit {
-		chain = orderByHealth(r.health, spec.RoleAsk, chain)
-	}
-	return chain, strategy, notes, nil
-}
-
-func (r *Router) resolveAnswerers(names []string, strictSingle bool) ([]core.Answerer, error) {
-	var chain []core.Answerer
-	seen := make(map[string]struct{}, len(names))
-	for _, rawName := range names {
-		name := canonicalProviderKey(rawName)
-		if name == "" {
-			continue
-		}
-		if _, dup := seen[name]; dup {
-			continue
-		}
-		seen[name] = struct{}{}
-		if a, ok := r.answerers[name]; ok {
-			chain = append(chain, a)
-			continue
-		}
-		if strictSingle {
-			return nil, requestedProviderUnavailableError("answer", name)
-		}
-	}
-	return chain, nil
 }
 
 func (r *Router) defaultAskTimeout(depth core.AskDepth) time.Duration {

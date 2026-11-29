@@ -173,6 +173,15 @@ func TestWebAskCallAndProgressNotifications(t *testing.T) {
 		t.Fatalf("unexpected text content: %+v", res.Content[0])
 	}
 
+	var output AskOutput
+	payload, err := json.Marshal(res.StructuredContent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(payload, &output); err != nil || output.Answer == nil || len(output.Answer.Citations) == 0 || !output.Answer.Citations[0].Cited {
+		t.Fatalf("structured answer missing cited sources: %+v, %v", output.Answer, err)
+	}
+
 	mu.Lock()
 	gotProgress := append([]string(nil), progressMsgs...)
 	mu.Unlock()

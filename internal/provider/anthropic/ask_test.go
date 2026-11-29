@@ -74,8 +74,9 @@ func TestAskStandardAndCustomRelayContracts(t *testing.T) {
 		if gotAPIKey != "sk-ant-test" || gotVersion != defaultAPIVersion || gotCustom != "gw-1" {
 			t.Fatalf("unexpected headers: key=%q ver=%q custom=%q", gotAPIKey, gotVersion, gotCustom)
 		}
-		if gotReq.Thinking == nil || gotReq.Thinking.Type != "disabled" || gotReq.MaxTokens != defaultQuickMaxTokens {
-			t.Fatalf("quick must explicitly disable thinking: %+v", gotReq)
+		if gotReq.Thinking == nil || gotReq.Thinking.Type != "disabled" || gotReq.Thinking.BudgetTokens != 0 ||
+			gotReq.OutputConfig != nil || gotReq.MaxTokens != defaultQuickMaxTokens {
+			t.Fatalf("default quick must keep thinking disabled without output_config: %+v", gotReq)
 		}
 		if len(gotReq.Tools) != 1 || gotReq.Tools[0].Type != DefaultWebSearchTool || gotReq.Tools[0].Name != "web_search" || gotReq.Tools[0].MaxUses != 5 || len(gotReq.Tools[0].AllowedDomains) != 1 || gotReq.Tools[0].AllowedDomains[0] != "go.dev/doc" {
 			t.Fatalf("unexpected tool payload: %+v", gotReq.Tools)
@@ -85,6 +86,30 @@ func TestAskStandardAndCustomRelayContracts(t *testing.T) {
 		}
 		if out.RequestID != "req-anth-1" || len(out.Citations) != 2 || out.Usage == nil || out.Usage.ToolCalls["web_search"] != 1 {
 			t.Fatalf("unexpected outcome: %+v", out)
+		}
+	})
+
+	t.Run("default_deep_uses_adaptive_thinking", func(t *testing.T) {
+		var got map[string]any
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			raw, _ := io.ReadAll(r.Body)
+			_ = json.Unmarshal(raw, &got)
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, standardClaudeSSE)
+		}))
+		defer srv.Close()
+
+		p, _, err := New(Options{Keys: []string{"fixture-key"}, BaseURL: srv.URL}, cli)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := p.Ask(t.Context(), &core.AskRequest{Question: "Fixture question", Depth: core.AskDepthDeep}, nil); err != nil {
+			t.Fatal(err)
+		}
+		thinking, _ := got["thinking"].(map[string]any)
+		output, _ := got["output_config"].(map[string]any)
+		if got["model"] != DefaultDeepModel || thinking["type"] != "adaptive" || thinking["budget_tokens"] != nil || output["effort"] != "high" {
+			t.Fatalf("invalid default deep request for Sonnet 5.5: model=%v thinking=%v output_config=%v", got["model"], thinking, output)
 		}
 	})
 
@@ -176,12 +201,12 @@ func TestAskEdgeCasesOptionsErrorsAndStopReasons(t *testing.T) {
 			wantErr: core.CodeBlockedByPolicy,
 		},
 		{
-			name:      "pause_turn_and_no_citations_warning",
+			name:      "pause_turn_partial_warning",
 			status:    200,
 			ct:        "text/event-stream",
 			body:      loadFixture(t, "ask_pause_turn.sse"),
 			wantTrunc: true,
-			wantWarn:  "no structured citations",
+			wantWarn:  "pause_turn",
 		},
 		{
 			name:   "max_tokens_truncated",
@@ -244,5 +269,40 @@ func TestAskEdgeCasesOptionsErrorsAndStopReasons(t *testing.T) {
 				t.Fatalf("expected warning %q in %v", tc.wantWarn, out.Warnings)
 			}
 		})
+	}
+}
+
+func TestSupportsAdaptiveThinking(t *testing.T) {
+	cases := []struct {
+		model string
+		want  bool
+	}{
+		{model: "claude-sonnet-4-6", want: true},
+		{model: "claude-sonnet-4-6-20260217", want: true},
+		{model: "claude-opus-4-7", want: true},
+		{model: "claude-opus-4-7-20260416", want: true},
+		{model: "claude-haiku-5-5", want: true},
+		{model: "claude-sonnet-5", want: true},
+		{model: "claude-sonnet-4.6", want: true},
+		{model: "claude-opus-4.7-20260416", want: true},
+		{model: "anthropic/claude-sonnet-4.6", want: true},
+		{model: "us.anthropic.claude-sonnet-4-6-v1:0", want: true},
+		{model: "claude-sonnet-4-6@20260217", want: true},
+		{model: "claude-4-6-sonnet", want: true},
+		{model: "claude-4.7-opus", want: true},
+		{model: "claude-sonnet-4-20250514", want: false},
+		{model: "claude-opus-4-20250514", want: false},
+		{model: "claude-4-sonnet-20250514", want: false},
+		{model: "claude-sonnet-4@20250514", want: false},
+		{model: "claude-sonnet-4-5-20250929", want: false},
+		{model: "claude-opus-4-1-20250805", want: false},
+		{model: "claude-3-7-sonnet-20250219", want: false},
+		{model: "deepseek-flash", want: false},
+		{model: "claude-custom-9-9", want: false},
+	}
+	for _, tc := range cases {
+		if got := supportsAdaptiveThinking(tc.model); got != tc.want {
+			t.Errorf("supportsAdaptiveThinking(%q) = %v, want %v", tc.model, got, tc.want)
+		}
 	}
 }

@@ -54,6 +54,21 @@ func TestSSEReaderBasicMultilineAndComments(t *testing.T) {
 	}
 }
 
+func TestSSEReaderFlushesFinalEventWithoutTrailingBlankLine(t *testing.T) {
+	for _, ending := range []string{"", "\n", "\r", "\r\n"} {
+		r := NewSSEReader(strings.NewReader("data: first\n\nevent: done\ndata: [DONE]"+ending), 1024)
+		if event, err := r.Next(); err != nil || string(event.Data) != "first" {
+			t.Fatalf("expected first event, got %+v, %v", event, err)
+		}
+		if event, err := r.Next(); err != nil || event.Event != "done" || string(event.Data) != "[DONE]" {
+			t.Fatalf("final event with %q should flush at EOF, got %+v, %v", ending, event, err)
+		}
+		if event, err := r.Next(); !errors.Is(err, io.EOF) {
+			t.Fatalf("expected io.EOF after flushed event with %q, got %+v, %v", ending, event, err)
+		}
+	}
+}
+
 func TestSSEReaderEmptyDataAndStandaloneCR(t *testing.T) {
 	raw := "data:\r\revent: custom\rdata: ok\r\r"
 	r := NewSSEReader(strings.NewReader(raw), 1024)

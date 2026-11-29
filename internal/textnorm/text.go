@@ -40,15 +40,12 @@ func CleanPlainText(raw string) string {
 	normalized := strings.ReplaceAll(raw, "\r\n", "\n")
 	normalized = strings.ReplaceAll(normalized, "\r", "\n")
 
-	var b strings.Builder
-	b.Grow(len(normalized))
-	for _, r := range normalized {
+	return strings.TrimSpace(strings.Map(func(r rune) rune {
 		if isInvisibleControl(r) {
-			continue
+			return -1
 		}
-		b.WriteRune(r)
-	}
-	return strings.TrimSpace(b.String())
+		return r
+	}, normalized))
 }
 
 // CleanText 解码 HTML 实体并执行控制字符清洗，适用于搜索引擎返回的摘要片段与标题文本。

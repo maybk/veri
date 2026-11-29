@@ -20,6 +20,9 @@ func TestCleanTextTruncateAndFlexibleTime(t *testing.T) {
 	if plain != "if a &lt; b &amp;&amp; c > 0" {
 		t.Fatalf("CleanPlainText must preserve literal entities and strip invisible controls, got %q", plain)
 	}
+	if got := CleanPlainText(" 中文\xff\ufffd\tMarkdown\r  "); got != "中文\ufffd\ufffd\tMarkdown" {
+		t.Fatalf("CleanPlainText must repair invalid UTF-8 without removing valid replacement runes, got %q", got)
+	}
 	if TruncateRunes("hello", 0) != "hello" || TruncateRunes("hello", 10) != "hello" || TruncateRunes("hello", 1) != "…" {
 		t.Fatal("unexpected TruncateRunes edge cases")
 	}

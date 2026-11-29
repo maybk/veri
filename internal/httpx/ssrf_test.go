@@ -309,3 +309,27 @@ func TestAPIBaseURLValidationRedactionAndRedirectSecurity(t *testing.T) {
 		t.Fatalf("expected public HTTPS redirect to be allowed, got %v", err)
 	}
 }
+
+func TestRedirectOriginIncludesSchemeAndEffectivePort(t *testing.T) {
+	base, err := http.NewRequest(http.MethodGet, "https://api.example.org/v1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		target string
+		cross  bool
+	}{
+		{"https://API.example.org:443/v2", false},
+		{"https://api.example.org:444/v2", true},
+		{"http://api.example.org:443/v2", true},
+		{"https://cdn.example.org/v2", true},
+	} {
+		target, err := http.NewRequest(http.MethodGet, tc.target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := isCrossOriginRedirect(target, []*http.Request{base}); got != tc.cross {
+			t.Errorf("redirect to %s cross-origin=%t, want %t", tc.target, got, tc.cross)
+		}
+	}
+}

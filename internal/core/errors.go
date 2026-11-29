@@ -97,17 +97,18 @@ func IsSSRFBlockedHint(hintKey string) bool {
 // Error 是 veri 内部与边界层统一传递的结构化错误类型。
 // Message 与 Hint 固定使用英文，供机器协议、MCP 与日志消费；CLI 人类终端由 i18n 按 Code、MsgKey、HintKey 与 Params 渲染。
 type Error struct {
-	Code       Code
-	Provider   string
-	Message    string
-	MsgKey     string
-	Hint       string
-	HintKey    string
-	Retryable  bool
-	NoFallback bool
-	Status     int
-	Cause      error
-	Params     map[string]string
+	Code        Code
+	Provider    string
+	Message     string
+	MsgKey      string
+	Hint        string
+	HintKey     string
+	Retryable   bool
+	NoFallback  bool
+	MayBeBilled bool
+	Status      int
+	Cause       error
+	Params      map[string]string
 }
 
 // NewError 创建一个新的结构化 Error，并根据 Code 初始化默认 Retryable。
@@ -198,6 +199,14 @@ func (e *Error) WithRetryable(retryable bool) *Error {
 // WithNoFallback 禁止路由层在 auto 链中对该错误静默回退至其他 Provider（适用于用户显式传错厂商扩展参数）。
 func (e *Error) WithNoFallback() *Error {
 	e.NoFallback = true
+	return e
+}
+
+// WithPossibleCharge 标记上游可能已经受理计费请求，并禁止自动回退或重试。
+func (e *Error) WithPossibleCharge() *Error {
+	e.MayBeBilled = true
+	e.NoFallback = true
+	e.Retryable = false
 	return e
 }
 

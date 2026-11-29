@@ -89,7 +89,14 @@ func NewAPIClient(opts Options) (*Client, error) {
 			if err := validateAPIRedirectTarget(req.URL, via); err != nil {
 				return err
 			}
-			stripCrossOriginAPIHeaders(req, via)
+			if isCrossOriginRedirect(req, via) {
+				origin := via[0]
+				if (origin.Method != http.MethodGet && origin.Method != http.MethodHead) ||
+					(origin.Body != nil && origin.Body != http.NoBody) {
+					return core.NewError(core.CodeBlockedByPolicy, "refusing cross-origin API redirect for a request with a body or a non-read method")
+				}
+				stripCrossOriginAPIHeaders(req)
+			}
 			return nil
 		},
 	}
@@ -304,7 +311,7 @@ func safeAddOne(n int64) int64 {
 }
 
 func stripSensitiveRedirectHeaders(req *http.Request, via []*http.Request) {
-	if !isCrossOriginOrDowngradedRedirect(req, via) {
+	if !isCrossOriginRedirect(req, via) {
 		return
 	}
 	for k := range req.Header {
@@ -314,28 +321,38 @@ func stripSensitiveRedirectHeaders(req *http.Request, via []*http.Request) {
 	}
 }
 
-// stripCrossOriginAPIHeaders 在 API 跨源或协议降级重定向时采用严格白名单，防止任意自定义网关头泄露至第三方主机。
-func stripCrossOriginAPIHeaders(req *http.Request, via []*http.Request) {
-	if !isCrossOriginOrDowngradedRedirect(req, via) {
-		return
-	}
+// stripCrossOriginAPIHeaders 只保留自定义请求头配置无法设置的内容协商字段。
+func stripCrossOriginAPIHeaders(req *http.Request) {
 	for k := range req.Header {
 		switch strings.ToLower(k) {
-		case "accept", "accept-encoding", "accept-language", "cache-control", "content-type", "user-agent", "anthropic-version":
+		case "accept", "accept-encoding", "content-type":
 		default:
 			req.Header.Del(k)
 		}
 	}
 }
 
-func isCrossOriginOrDowngradedRedirect(req *http.Request, via []*http.Request) bool {
+func isCrossOriginRedirect(req *http.Request, via []*http.Request) bool {
 	if len(via) == 0 || via[0].URL == nil || req == nil || req.URL == nil {
 		return false
 	}
 	origin := via[0].URL
-	crossOrigin := !strings.EqualFold(origin.Host, req.URL.Host)
-	downgraded := strings.EqualFold(origin.Scheme, "https") && !strings.EqualFold(req.URL.Scheme, "https")
-	return crossOrigin || downgraded
+	return !strings.EqualFold(origin.Scheme, req.URL.Scheme) ||
+		!strings.EqualFold(origin.Hostname(), req.URL.Hostname()) ||
+		originPort(origin) != originPort(req.URL)
+}
+
+func originPort(u *url.URL) string {
+	if port := u.Port(); port != "" {
+		return port
+	}
+	if strings.EqualFold(u.Scheme, "https") {
+		return "443"
+	}
+	if strings.EqualFold(u.Scheme, "http") {
+		return "80"
+	}
+	return ""
 }
 
 func validateAPIRedirectTarget(target *url.URL, via []*http.Request) error {

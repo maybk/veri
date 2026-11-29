@@ -28,6 +28,7 @@ const (
 	headerAnthropicVersion = "anthropic-version"
 	defaultAPIVersion      = "2023-06-01"
 
+	defaultDeepEffort     = "high"
 	defaultQuickMaxUses   = 3
 	defaultDeepMaxUses    = 10
 	defaultQuickMaxTokens = 4096

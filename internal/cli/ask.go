@@ -348,6 +348,8 @@ func localizeAskNote(cat i18n.Catalog, raw string) string {
 		return localized
 	}
 	switch {
+	case raw == spec.AskNoteNoSources:
+		return cat.T("ask.note.no_sources")
 	case raw == "usage_unknown":
 		return cat.T("ask.note.usage_unknown")
 	case raw == "freshness constraint applied via prompt; upstream does not return source publication dates to verify":

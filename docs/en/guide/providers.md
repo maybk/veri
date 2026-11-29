@@ -86,9 +86,9 @@ Pass provider-specific parameters per call via CLI `-o key=value` (fetch also su
 
 ## Synthesized Answer Routing (`ask`)
 
-- **Opt-in language-aware failover**: off by default (`ask.enabled` or `ask.cli.enabled` / `ask.mcp.enabled`); Chinese questions use `ask.providers` and non-Chinese questions use `ask.providers_global` (set `[]` or configure `ask.providers` alone to unify; a single `-p` disables failover). Single-provider `-o` options auto-route when `-p` is omitted; answer key pools, concurrency, and cooldowns stay isolated from `search` and `fetch`.
-- **Filter fallback & citation audit**: native filters pass through directly; unsupported filters default to prompt constraints plus post-hoc citation auditing that marks out-of-range sources as `out_of_scope: true` without deleting them; `--strict` skips non-native providers.
-- **Live progress & source list**: displays live search and reasoning progress (single-line status in interactive terminals, progress notifications in MCP) and emits the final answer once with numbered citations; when no inline citations appear, Markdown lists up to 10 consulted sources under `## Sources` (full lists stay in JSON and MCP `structuredContent`).
+- **Opt-in routing & failover**: off by default (`ask.enabled`, `ask.cli.enabled`, or `ask.mcp.enabled`). Chinese queries use `ask.providers` and non-Chinese queries use `ask.providers_global` (set `[]` or configure `ask.providers` alone to unify); a single `-p` disables failover and single-provider `-o` auto-routes. Key pools, concurrency, and cooldowns stay isolated from `search` / `fetch`; failover stops after dispatch without response or mid-stream failure to prevent duplicate billing.
+- **Filters & citation audit**: native filters pass through directly; unsupported filters fall back to prompt constraints with citation auditing (`out_of_scope: true`, never deleted). `--strict` skips non-native providers.
+- **Progress & output**: shows live search/reasoning progress and emits the final answer once with citations. Without inline citations, Markdown lists up to 10 consulted sources under `## Sources` (JSON / MCP keep the full list). `--max-chars` truncates text only while keeping all citations; answers without sources emit a note.
 
 ## Status and Connectivity Diagnostics
 

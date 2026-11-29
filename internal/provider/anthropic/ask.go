@@ -34,17 +34,12 @@ func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskS
 	model := p.quickModel
 	totalTimeout := p.answerTimeout
 	maxTokens := defaultQuickMaxTokens
-	thinking := &thinkingConfig{Type: "disabled"}
 	effectiveMaxUses := defaultQuickMaxUses
 
 	if depth == core.AskDepthDeep {
 		model = p.deepModel
 		totalTimeout = p.answerDeepTimeout
-		thinking = &thinkingConfig{
-			Type:         "enabled",
-			BudgetTokens: p.deepThinkingBudget,
-		}
-		maxTokens = max(defaultDeepMaxTokens, p.deepThinkingBudget+4096)
+		maxTokens = defaultDeepMaxTokens
 		effectiveMaxUses = defaultDeepMaxUses
 	}
 	if p.maxUses > 0 {
@@ -57,18 +52,32 @@ func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskS
 		totalTimeout = req.Timeout
 	}
 
+	thinking := &thinkingConfig{Type: "disabled"}
+	var output *outputConfig
+	if depth == core.AskDepthDeep {
+		if supportsAdaptiveThinking(model) {
+			thinking.Type = "adaptive"
+			output = &outputConfig{Effort: defaultDeepEffort}
+		} else {
+			thinking.Type = "enabled"
+			thinking.BudgetTokens = p.deepThinkingBudget
+			maxTokens = max(maxTokens, p.deepThinkingBudget+defaultQuickMaxTokens)
+		}
+	}
+
 	tool, err := p.buildTool(effectiveMaxUses, req.Filters)
 	if err != nil {
 		return nil, err
 	}
 
 	wireReq := messagesReq{
-		Model:     model,
-		MaxTokens: maxTokens,
-		System:    llmwire.BuildDatedSystemPrompt(p.nowFn(), ""),
-		Stream:    true,
-		Thinking:  thinking,
-		Tools:     []webSearchTool{tool},
+		Model:        model,
+		MaxTokens:    maxTokens,
+		System:       llmwire.BuildDatedSystemPrompt(p.nowFn(), ""),
+		Stream:       true,
+		Thinking:     thinking,
+		OutputConfig: output,
+		Tools:        []webSearchTool{tool},
 		Messages: []requestMessage{
 			{Role: "user", Content: req.Question},
 		},
@@ -160,9 +169,6 @@ func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskS
 		truncated = true
 		warnings = append(warnings, "anthropic: server tool loop paused (pause_turn); returning partial single-turn answer")
 	}
-	if len(citations) == 0 {
-		warnings = append(warnings, "anthropic: endpoint returned no structured citations")
-	}
 
 	return &core.AskOutcome{
 		Text:      text,
@@ -211,4 +217,84 @@ func parseAskMaxUses(opts map[string]string) (int, bool, error) {
 		).WithProvider(ProviderName).WithNoFallback()
 	}
 	return n, true, nil
+}
+
+// supportsAdaptiveThinking 识别原生 Claude 4.6+ 模型（兼容常见网关前缀、点号版本与顺序别名）；
+// 旧版 Claude 及未识别的兼容中转模型名沿用旧版思考预算协议。
+func supportsAdaptiveThinking(model string) bool {
+	s := strings.ToLower(strings.TrimSpace(model))
+	if i := strings.LastIndexByte(s, '/'); i >= 0 {
+		s = s[i+1:]
+	}
+	if _, after, ok := strings.Cut(s, "anthropic."); ok {
+		s = after
+	}
+	s, _, _ = strings.Cut(s, ":")
+	s, _, _ = strings.Cut(s, "@")
+	rest, ok := strings.CutPrefix(s, "claude-")
+	if !ok || rest == "" {
+		return false
+	}
+
+	parts := strings.Split(rest, "-")
+	var major, minor int
+	if isClaudeFamily(parts[0]) {
+		major, minor, _, ok = parseClaudeVersionPrefix(parts[1:])
+	} else {
+		var consumed int
+		major, minor, consumed, ok = parseClaudeVersionPrefix(parts)
+		ok = ok && consumed < len(parts) && isClaudeFamily(parts[consumed])
+	}
+	if !ok {
+		return false
+	}
+	return major >= 5 || (major == 4 && minor >= 6)
+}
+
+func isClaudeFamily(tok string) bool {
+	switch tok {
+	case "opus", "sonnet", "haiku":
+		return true
+	default:
+		return false
+	}
+}
+
+func parseClaudeVersionPrefix(tokens []string) (major, minor, consumed int, ok bool) {
+	if len(tokens) == 0 {
+		return 0, 0, 0, false
+	}
+	if a, b, dotted := strings.Cut(tokens[0], "."); dotted {
+		maj, okA := parseSmallVersionInt(a)
+		minVal, okB := parseSmallVersionInt(b)
+		if !okA || !okB {
+			return 0, 0, 0, false
+		}
+		return maj, minVal, 1, true
+	}
+	maj, ok := parseSmallVersionInt(tokens[0])
+	if !ok {
+		return 0, 0, 0, false
+	}
+	if len(tokens) >= 2 {
+		if minVal, okMin := parseSmallVersionInt(tokens[1]); okMin {
+			return maj, minVal, 2, true
+		}
+	}
+	return maj, 0, 1, true
+}
+
+func parseSmallVersionInt(s string) (int, bool) {
+	if len(s) == 0 || len(s) > 2 {
+		return 0, false
+	}
+	n := 0
+	for i := range len(s) {
+		ch := s[i]
+		if ch < '0' || ch > '9' {
+			return 0, false
+		}
+		n = n*10 + int(ch-'0')
+	}
+	return n, true
 }

@@ -186,7 +186,7 @@
 ## quick_model = "claude-haiku-5-5"       # override to match your endpoint's model ID (e.g. "deepseek-flash")
 ## deep_model = "claude-sonnet-5-5"
 ## max_uses = 0                           # 0 = depth default (quick=3, deep=10; applied only to standard web_search_* tools)
-## deep_thinking_budget = 4096
+## deep_thinking_budget = 4096            # deep thinking budget for legacy Claude and custom models (Claude 4.6+ uses adaptive thinking)
 ## [providers.anthropic.custom_headers]   # only needed for gateways/relays requiring extra headers (save secrets via `veri key set vault:<name>`)
 ## cf-aig-authorization = "vault:cf_aig_token"
 

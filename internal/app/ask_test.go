@@ -34,6 +34,7 @@ func TestAppAskAndMCPAndScrubAndDoctor(t *testing.T) {
 		case "/chat/completions":
 			chatCalls.Add(1)
 			w.Header().Set("Content-Type", "text/event-stream")
+			w.Header().Set("X-Request-ID", "req-"+testKey)
 			_, _ = io.WriteString(w, ""+
 				"data: {\"id\":\"chatcmpl-1\",\"model\":\"deepseek-flash-"+testKey+"\",\"choices\":[{\"index\":0,\"delta\":{\"server_tool_event\":{\"tool\":\"deepseek_web_search\",\"queries\":[\"go release "+testKey+"\"]}}}]}\n\n"+
 				"data: {\"id\":\"chatcmpl-1\",\"model\":\"deepseek-flash-"+testKey+"\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"Go latest release info echoing "+testKey+" and enough text to test truncation budget cleanly.\"}}]}\n\n"+
@@ -87,6 +88,9 @@ func TestAppAskAndMCPAndScrubAndDoctor(t *testing.T) {
 	}
 	if strings.Contains(env1.Answer.Text, testKey) || strings.Contains(env1.Answer.Model, testKey) {
 		t.Fatalf("secret leaked in Answer: model=%q text=%q", env1.Answer.Model, env1.Answer.Text)
+	}
+	if id := env1.Meta.Providers[0].RequestID; id == "" || strings.Contains(id, testKey) {
+		t.Fatal("upstream request ID was not preserved and scrubbed")
 	}
 	for _, c := range env1.Answer.Citations {
 		if strings.Contains(c.URL, testKey) || strings.Contains(c.Title, testKey) || strings.Contains(c.Site, testKey) || strings.Contains(c.Source, testKey) {
