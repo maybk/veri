@@ -49,7 +49,7 @@ func (p *Provider) Ask(ctx context.Context, req *core.AskRequest, sink core.AskS
 		model = p.deepModel
 		totalTimeout = p.answerDeepTimeout
 	} else {
-		reasoning = &reasoningConfig{Effort: "low"}
+		reasoning = &reasoningConfig{Effort: defaultQuickEffort}
 		maxTurns = DefaultQuickMaxTurns
 	}
 	if callOpts.maxTurnsSet {
@@ -237,7 +237,7 @@ func buildResponsesTools(opts askCallOptions, filters core.Filters) []responsesT
 	var tools []responsesTool
 
 	if slices.Contains(opts.sources, spec.XAISourceWeb) {
-		wt := responsesTool{Type: "web_search"}
+		wt := responsesTool{Type: toolTypeWebSearch}
 		// web_search 不支持同时传白名单与黑名单、路径前缀或超 5 个域名；
 		// 满足条件时优先应用白名单，否则回退黑名单，其余由路由提示约束与引用核查兜底。
 		if len(filters.Sites) > 0 && len(filters.Sites) <= maxDomainFilters && !urlnorm.HasPathDomainFilter(filters.Sites) {
@@ -250,7 +250,7 @@ func buildResponsesTools(opts askCallOptions, filters core.Filters) []responsesT
 
 	if slices.Contains(opts.sources, spec.XAISourceX) {
 		xt := responsesTool{
-			Type:             "x_search",
+			Type:             toolTypeXSearch,
 			AllowedXHandles:  opts.handles,
 			ExcludedXHandles: opts.excludeHandles,
 		}

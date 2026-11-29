@@ -160,7 +160,7 @@ func normalizeProviderList(field string, items []string, wantRole spec.Role) ([]
 
 func isValidUILangSetting(raw string) bool {
 	cleaned := strings.ToLower(strings.TrimSpace(raw))
-	if cleaned == "" || cleaned == "auto" || cleaned == "system" {
+	if cleaned == "" || cleaned == spec.LangAuto || cleaned == "system" {
 		return true
 	}
 	if strings.ContainsAny(cleaned, `"'()[] ,`) {

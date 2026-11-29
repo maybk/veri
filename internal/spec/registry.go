@@ -31,7 +31,6 @@ const (
 	HeaderAuthorization = "Authorization"
 	HeaderAPIKey        = "X-API-Key"
 	HeaderAzureAPIKey   = "api-key"
-	HeaderExaAPIKey     = "x-api-key"
 	HeaderBraveToken    = "X-Subscription-Token"
 	AuthBearerPrefix    = "Bearer "
 )
@@ -73,7 +72,6 @@ const (
 	EnvLogLevel       = "VERI_LOG_LEVEL"
 	EnvLogFormat      = "VERI_LOG_FORMAT"
 	EnvUpdateMirror   = "VERI_UPDATE_MIRROR"
-	EnvNoColor        = "NO_COLOR"
 
 	EnvDeepSeekAPIKey      = "DEEPSEEK_API_KEY"
 	EnvKeenableAPIKey      = "KEENABLE_API_KEY"

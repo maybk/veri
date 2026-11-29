@@ -21,6 +21,10 @@ const (
 	// DefaultQuickMaxTurns 是 quick 深度默认最大工具调用轮数。
 	DefaultQuickMaxTurns = 2
 
+	defaultQuickEffort = "low"
+	toolTypeWebSearch  = "web_search"
+	toolTypeXSearch    = "x_search"
+
 	maxDomainFilters = 5
 	maxHandleFilters = spec.MaxXAIHandleFilters
 	maxMaxTurns      = spec.MaxXAIMaxTurns

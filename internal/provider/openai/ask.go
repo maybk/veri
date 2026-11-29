@@ -293,7 +293,7 @@ func (p *Provider) parseAskOptions(opts map[string]string) (askCallOptions, erro
 		case spec.OpenAIEffortLow, spec.OpenAIEffortMedium, spec.OpenAIEffortHigh:
 			out.effort = v
 			out.effortSet = true
-		case spec.OpenAIWebSearchToolNone:
+		case spec.OpenAIEffortNone:
 			out.effort = ""
 			out.effortSet = true
 		default:

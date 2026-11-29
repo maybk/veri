@@ -15,7 +15,6 @@ const (
 	ConfigFileName         = "config.toml"
 	SecretsFileName        = "secrets.json"
 	SecretKeyFileName      = "secret.key"
-	SkillFileName          = "SKILL.md"
 	SkillAssetPath         = "skills/veri/SKILL.md"
 	UntrustedWebTag        = "untrusted_web_content"
 	LangAuto               = "auto"

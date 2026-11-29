@@ -33,7 +33,6 @@ const (
 	MaxExaContentsAgeHours                   = 720
 	MaxXAIHandleFilters                      = 20
 	MaxXAIMaxTurns                           = 20
-	DefaultOpenAIWebSearchTool               = "web_search"
 	DefaultAnthropicWebSearchTool            = "web_search_20250305"
 	DefaultAnthropicDeepThinkingBudget       = 4096
 	MinAnthropicThinkingBudget               = 1024

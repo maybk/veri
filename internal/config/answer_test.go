@@ -508,7 +508,7 @@ func TestAnthropicConfigValidationMissingRefsAndSetValuePreservesHeaders(t *test
 	if def.Providers.OpenAI.BaseURL != spec.DefaultOpenAIBaseURL ||
 		def.Providers.OpenAI.WireAPI != spec.OpenAIWireAPIResponses ||
 		def.Providers.OpenAI.AuthHeader != spec.OpenAIAuthHeaderAuthorization ||
-		def.Providers.OpenAI.WebSearchTool != spec.DefaultOpenAIWebSearchTool ||
+		def.Providers.OpenAI.WebSearchTool != spec.OpenAIWebSearchToolDefault ||
 		def.Providers.OpenAI.DeepEffort != spec.OpenAIEffortHigh {
 		t.Fatalf("unexpected openai defaults: %+v", def.Providers.OpenAI)
 	}

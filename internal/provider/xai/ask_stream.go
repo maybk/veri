@@ -97,10 +97,10 @@ func onXAIUsageExt(rawUsage jsontext.Value, u *core.Usage) {
 	d := extra.ServerSideToolUsageDetails
 	calls := make(map[string]int, 4)
 	if d.WebSearchCalls > 0 {
-		calls["web_search"] = d.WebSearchCalls
+		calls[toolTypeWebSearch] = d.WebSearchCalls
 	}
 	if d.XSearchCalls > 0 {
-		calls["x_search"] = d.XSearchCalls
+		calls[toolTypeXSearch] = d.XSearchCalls
 	}
 	if d.XPostsFetched > 0 {
 		calls["x_posts_fetched"] = d.XPostsFetched

@@ -13,7 +13,7 @@ const (
 	// DefaultAuthHeader 是默认认证请求头模式（Authorization: Bearer）。
 	DefaultAuthHeader = spec.OpenAIAuthHeaderAuthorization
 	// DefaultWebSearchTool 是 Responses 模式默认服务端联网工具类型。
-	DefaultWebSearchTool = spec.DefaultOpenAIWebSearchTool
+	DefaultWebSearchTool = spec.OpenAIWebSearchToolDefault
 	// DefaultQuickModel 是 Responses 模式下 quick 深度默认模型。
 	DefaultQuickModel = "gpt-6-luna"
 	// DefaultDeepModel 是 Responses 模式下 deep 深度默认模型。

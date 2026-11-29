@@ -100,7 +100,7 @@ func (p *Provider) Search(ctx context.Context, req *core.SearchRequest) (*core.S
 		Method:       http.MethodPost,
 		URL:          p.baseURL + "/search",
 		Timeout:      p.timeout,
-		AuthHeader:   spec.HeaderExaAPIKey,
+		AuthHeader:   spec.HeaderAPIKey,
 		Body:         wireReq,
 		ClassifyErr:  classifyError,
 	})

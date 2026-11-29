@@ -36,7 +36,7 @@ func (p *Provider) Fetch(ctx context.Context, req *core.FetchRequest) (*core.Fet
 		Method:       http.MethodPost,
 		URL:          p.baseURL + "/contents",
 		Timeout:      p.fetchTimeout,
-		AuthHeader:   spec.HeaderExaAPIKey,
+		AuthHeader:   spec.HeaderAPIKey,
 		Body: contentsWireReq{
 			URLs:             []string{u.String()},
 			Text:             true,

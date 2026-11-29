@@ -180,7 +180,7 @@ func keyEnumValues(fullKey string, vt ValueType) []string {
 	}
 	switch fullKey {
 	case "ui.lang":
-		return []string{"auto", "zh", "en"}
+		return []string{spec.LangAuto, "zh", "en"}
 	case "search.strategy":
 		return []string{string(core.StrategyAuto), string(core.StrategyFusion)}
 	case "search.detail":
@@ -188,7 +188,7 @@ func keyEnumValues(fullKey string, vt ValueType) []string {
 	case "fetch.strategy":
 		return []string{string(core.FetchAPIFirst), string(core.FetchSmartLocal), string(core.FetchLocalOnly), string(core.FetchAPIOnly)}
 	case "fetch.user_agent":
-		return []string{"browser", "veri"}
+		return []string{spec.UserAgentBrowserMode, spec.AppName}
 	case "ask.depth":
 		return []string{string(core.AskDepthQuick), string(core.AskDepthDeep)}
 	default:

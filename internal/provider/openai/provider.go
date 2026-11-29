@@ -21,7 +21,7 @@ type Options struct {
 	WebSearchTool     string // web_search | web_search_preview | none（或自定义标识符）
 	QuickModel        string
 	DeepModel         string
-	DeepEffort        string // "" | low | medium | high
+	DeepEffort        string // none | low | medium | high
 	AnswerTimeout     time.Duration
 	AnswerDeepTimeout time.Duration
 	AnswerConcurrency int

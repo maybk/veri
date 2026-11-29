@@ -205,7 +205,7 @@ func Default() Config {
 				BaseURL:        spec.DefaultOpenAIBaseURL,
 				WireAPI:        spec.OpenAIWireAPIResponses,
 				AuthHeader:     spec.OpenAIAuthHeaderAuthorization,
-				WebSearchTool:  spec.DefaultOpenAIWebSearchTool,
+				WebSearchTool:  spec.OpenAIWebSearchToolDefault,
 				DeepEffort:     spec.OpenAIEffortHigh,
 				AskConcurrency: spec.DefaultAnswerConcurrency,
 			},
