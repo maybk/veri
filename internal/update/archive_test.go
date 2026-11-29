@@ -4,10 +4,13 @@ import (
 	"archive/tar"
 	"archive/zip"
 	"compress/gzip"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"testing"
+	"time"
 )
 
 func buildTestTarGz(t *testing.T, dest string, files map[string][]byte) {
@@ -235,4 +238,75 @@ func TestReplaceExecutableKeepsUnixPathVisible(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+func TestRetryOnTransientBackoffAndShortCircuit(t *testing.T) {
+	t.Parallel()
+
+	transientErr := errors.New("sharing violation")
+	permanentErr := os.ErrNotExist
+	isTransient := func(err error) bool { return errors.Is(err, transientErr) }
+
+	t.Run("zero overhead on immediate success", func(t *testing.T) {
+		var sleeps []time.Duration
+		attempts := 0
+		err := retryOnTransient(5, isTransient, func(d time.Duration) { sleeps = append(sleeps, d) }, func() error {
+			attempts++
+			return nil
+		})
+		if err != nil || attempts != 1 || len(sleeps) != 0 {
+			t.Fatalf("unexpected result: err=%v attempts=%d sleeps=%v", err, attempts, sleeps)
+		}
+	})
+
+	t.Run("recovers after transient errors with exponential backoff", func(t *testing.T) {
+		var sleeps []time.Duration
+		attempts := 0
+		err := retryOnTransient(6, isTransient, func(d time.Duration) { sleeps = append(sleeps, d) }, func() error {
+			attempts++
+			if attempts < 4 {
+				return transientErr
+			}
+			return nil
+		})
+		wantSleeps := []time.Duration{
+			windowsReplaceBaseDelay,
+			windowsReplaceBaseDelay * 2,
+			windowsReplaceBaseDelay * 4,
+		}
+		if err != nil || attempts != 4 || !slices.Equal(sleeps, wantSleeps) {
+			t.Fatalf("unexpected recovery: err=%v attempts=%d sleeps=%v want=%v", err, attempts, sleeps, wantSleeps)
+		}
+	})
+
+	t.Run("short-circuits non-retryable error immediately", func(t *testing.T) {
+		var sleeps []time.Duration
+		attempts := 0
+		err := retryOnTransient(6, isTransient, func(d time.Duration) { sleeps = append(sleeps, d) }, func() error {
+			attempts++
+			return permanentErr
+		})
+		if !errors.Is(err, permanentErr) || attempts != 1 || len(sleeps) != 0 {
+			t.Fatalf("unexpected short-circuit: err=%v attempts=%d sleeps=%v", err, attempts, sleeps)
+		}
+	})
+
+	t.Run("caps delay and stops at max attempts", func(t *testing.T) {
+		var sleeps []time.Duration
+		attempts := 0
+		err := retryOnTransient(6, isTransient, func(d time.Duration) { sleeps = append(sleeps, d) }, func() error {
+			attempts++
+			return transientErr
+		})
+		wantSleeps := []time.Duration{
+			windowsReplaceBaseDelay,
+			windowsReplaceBaseDelay * 2,
+			windowsReplaceBaseDelay * 4,
+			windowsReplaceBaseDelay * 8,
+			windowsReplaceMaxDelay,
+		}
+		if !errors.Is(err, transientErr) || attempts != 6 || !slices.Equal(sleeps, wantSleeps) {
+			t.Fatalf("unexpected exhaustion: err=%v attempts=%d sleeps=%v want=%v", err, attempts, sleeps, wantSleeps)
+		}
+	})
 }

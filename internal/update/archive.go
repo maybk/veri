@@ -11,6 +11,7 @@ import (
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"veri/internal/core"
 )
@@ -199,12 +200,22 @@ func ReplaceExecutable(targetExe, stagedBinPath, goos string) error {
 func replaceWindowsExecutable(targetExe, tmpPath string) error {
 	targetDir := filepath.Dir(targetExe)
 	oldPath := targetExe + ".old"
+	retryWin := func(op func() error) error {
+		return retryOnTransient(windowsReplaceMaxAttempts, isWindowsExecutableInUse, time.Sleep, op)
+	}
+
 	backedUp := false
 	if _, statErr := os.Stat(targetExe); statErr == nil {
-		if err := os.Remove(oldPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+		if err := retryWin(func() error {
+			err := os.Remove(oldPath)
+			if errors.Is(err, os.ErrNotExist) {
+				return nil
+			}
+			return err
+		}); err != nil {
 			return classifyReplaceError(targetDir, "remove previous executable backup", err)
 		}
-		if err := os.Rename(targetExe, oldPath); err != nil {
+		if err := retryWin(func() error { return os.Rename(targetExe, oldPath) }); err != nil {
 			return classifyReplaceError(targetDir, "backup current executable", err)
 		}
 		backedUp = true
@@ -212,9 +223,9 @@ func replaceWindowsExecutable(targetExe, tmpPath string) error {
 		return classifyReplaceError(targetDir, "stat current executable", statErr)
 	}
 
-	if err := os.Rename(tmpPath, targetExe); err != nil {
+	if err := retryWin(func() error { return os.Rename(tmpPath, targetExe) }); err != nil {
 		if backedUp {
-			if restoreErr := os.Rename(oldPath, targetExe); restoreErr != nil {
+			if restoreErr := retryWin(func() error { return os.Rename(oldPath, targetExe) }); restoreErr != nil {
 				return core.WrapError(core.CodeInternal, "failed to replace executable and rollback failed", errors.Join(err, restoreErr)).
 					WithMsgKey("err.update_rollback_failed").
 					WithParam("backup", oldPath)
@@ -223,6 +234,29 @@ func replaceWindowsExecutable(targetExe, tmpPath string) error {
 		return classifyReplaceError(targetDir, "replace executable", err)
 	}
 	return nil
+}
+
+func retryOnTransient(maxAttempts int, retryable func(error) bool, sleep func(time.Duration), op func() error) error {
+	if maxAttempts < 1 {
+		maxAttempts = 1
+	}
+	delay := windowsReplaceBaseDelay
+	var lastErr error
+	for attempt := range maxAttempts {
+		err := op()
+		if err == nil {
+			return nil
+		}
+		lastErr = err
+		if retryable == nil || !retryable(err) || attempt == maxAttempts-1 {
+			return err
+		}
+		if sleep != nil {
+			sleep(delay)
+		}
+		delay = min(delay*2, windowsReplaceMaxDelay)
+	}
+	return lastErr
 }
 
 func stageExecutableBeside(targetDir, stagedBinPath string, mode os.FileMode) (string, error) {

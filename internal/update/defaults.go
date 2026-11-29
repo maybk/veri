@@ -28,4 +28,8 @@ const (
 	maxChecksumFileBytes    = 64 << 10  // 64 KiB
 	maxArchiveDownloadBytes = 64 << 20  // 64 MiB
 	maxExtractedBinaryBytes = 128 << 20 // 128 MiB
+
+	windowsReplaceMaxAttempts = 14
+	windowsReplaceBaseDelay   = 20 * time.Millisecond
+	windowsReplaceMaxDelay    = 250 * time.Millisecond
 )
