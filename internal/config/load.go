@@ -41,6 +41,7 @@ type Loaded struct {
 	VaultPermWarning              bool              // secrets.json 或 secret.key 权限过宽（Unix 宽于 0600 或 Windows ACL 暴露）
 	PlaintextProviders            []string          // config.toml 中存有明文密钥的 Provider 列表（不含明文值）
 	PlaintextHeaderKeys           []string          // config.toml 中存有敏感明文值的 custom_headers 键路径（不含明文值）
+	UnknownKeys                   []string          // config.toml 中当前版本未识别的配置键路径（已忽略，用于向前兼容提示与 doctor 诊断）
 	LogLevel                      string
 	LogFormat                     string
 	Credentials                   map[string]Credential
@@ -139,7 +140,7 @@ func ResolveCacheDir(explicitDir string, getenv func(string) string) (string, er
 	return storage.ResolveCacheDir(spec.ConfigDirName, explicitDir, spec.EnvCacheDir, getenv)
 }
 
-// Load 加载、合并并严格校验配置（内置默认 <- config.toml <- secrets.json <- 环境变量）。
+// Load 加载、合并并校验配置（内置默认 <- config.toml <- secrets.json <- 环境变量）；未知键向前兼容忽略并记录在 Loaded.UnknownKeys。
 func Load(explicitPath string) (*Loaded, error) {
 	return LoadWithEnv(explicitPath, os.Getenv)
 }
@@ -200,9 +201,7 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 		fetchGlobalDefined = meta.IsDefined("fetch", "providers_global")
 		out.AskProvidersExplicit = meta.IsDefined("ask", "providers")
 		askGlobalDefined = meta.IsDefined("ask", "providers_global")
-		if undecoded := meta.Undecoded(); len(undecoded) > 0 {
-			return nil, unknownConfigKeysError(cfgPath, undecoded)
-		}
+		out.UnknownKeys = collectUnknownKeys(meta.Undecoded())
 		out.fileConfig = cfg
 	}
 

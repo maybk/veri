@@ -111,6 +111,12 @@ func NewWithStderr(loaded *config.Loaded, version string, stderr io.Writer) (*Ap
 			enabledSet[st.Name] = true
 		}
 	}
+	if len(loaded.UnknownKeys) > 0 {
+		logger.Debug("config_unknown_keys",
+			"path", loaded.Path,
+			"keys", strings.Join(loaded.UnknownKeys, ", "),
+		)
+	}
 	for _, issue := range loaded.MissingHeaderRefs {
 		if enabledSet[issue.Provider] {
 			logger.Warn("provider_custom_header_ref_missing",

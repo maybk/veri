@@ -21,7 +21,7 @@
 - `internal/htmlmd`：纯 Go HTML DOM 预处理（代码块、数学公式、隐藏节点清洗）与紧凑 GFM Markdown 渲染。
 - `internal/httpx`：安全 HTTP 客户端，负责 SSRF 拨号拦截、TUN Fake-IP 域名解析放行、逐跳重定向复验、解压体积限制、并发闸门、SSE 流式传输与计费安全重试。
 - `internal/llmwire`：零外部 SDK 的大模型联网回答线协议层，涵盖 Chat Completions、Responses 与 Anthropic Messages 流式状态机及通用引用/错误分类原语（子包互不导入）。
-- `internal/config`：`~/.config/veri/` 配置加载、TOML 未知键校验，以及环境变量、加密凭据库与配置文件合并。
+- `internal/config`：`~/.config/veri/` 配置加载、TOML 校验与未知键向前兼容诊断，以及环境变量、加密凭据库与配置文件合并。
 - `internal/provider/<name>`：单一检索、提取或综合回答源适配器，只负责单次请求组装、响应映射与错误分类，互不导入。
 - `internal/router`：链式自动回退、语种分链选路、并发 RRF 融合、本地提取质量闸门升档、过滤条件后置模拟与字符预算裁剪。
 - `internal/app`：显式 Provider 注册装配、CLI 磁盘缓存、MCP 进程内内存缓存、并发相同请求合并与 `doctor` 健康诊断。

@@ -49,7 +49,7 @@ veri config init                               # 生成全注释参考模板（�
 veri config path                               # 输出生效的配置文件路径
 ```
 
-`config.toml` 启用严格键名与值校验；`veri config set` 禁止向 `api_key` / `token` 写入明文（仅允许 `env:VAR_NAME`），密钥请通过 `veri key set <provider>` 或 `veri key import` 加密保存。`veri key import --from-config` 导入后会自动清理明文（模板注释段还原为默认注释，稀疏明文行直接移除），保留其他配置与 `env:` 引用，并支持 `--dry-run` 预览、`--overwrite` 覆盖冲突与 `--keep-config` 保留原文件。
+`config.toml` 严格校验语法与已知字段值，未知键自动忽略并给出警告（不阻断运行）；`veri config set/get/unset` 仍拒绝未知键名。`veri config set` 禁止向 `api_key` / `token` 写入明文（仅允许 `env:VAR_NAME`），密钥请通过 `veri key set <provider>` 或 `veri key import` 加密保存。`veri key import --from-config` 导入后会自动清理明文（模板注释段还原为默认注释，稀疏明文行直接移除），保留其他配置与 `env:` 引用，并支持 `--dry-run` 预览、`--overwrite` 覆盖冲突与 `--keep-config` 保留原文件。
 
 ## 核心配置字段
 

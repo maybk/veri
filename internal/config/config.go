@@ -1,4 +1,4 @@
-// Package config 负责 veri 的 TOML 配置文件解码、未知键拦截、环境变量合并、密钥来源解析与配置脱敏展示。
+// Package config 负责 veri 的 TOML 配置文件解码、未知键向前兼容诊断、环境变量合并、密钥来源解析与配置脱敏展示。
 //
 // 依赖边界：仅依赖标准库、clikit/{storage,credentials,redact}、internal/{core,spec} 与 github.com/BurntSushi/toml。
 package config

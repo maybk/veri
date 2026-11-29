@@ -170,7 +170,7 @@ func newDoctorCmd(rt *runtimeEnv) *cobra.Command {
 		Example: rt.cat.T("doctor.example"),
 		Args:    requireNoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			application, err := rt.loadApp()
+			application, err := rt.loadAppSilent()
 			if err != nil {
 				return err
 			}
@@ -228,6 +228,10 @@ func newDoctorCmd(rt *runtimeEnv) *cobra.Command {
 			} else {
 				_, _ = fmt.Fprintln(rt.stdout, "- "+rt.cat.T("doctor.secrets_missing",
 					"path", rep.SecretsPath))
+			}
+			if len(rep.UnknownKeys) > 0 {
+				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Yellow(rt.cat.T("doctor.unknown_config_keys_warn",
+					"keys", strings.Join(rep.UnknownKeys, ", "))))
 			}
 			if rep.PermWarning {
 				headersOnly := len(rep.PlaintextProviders) == 0 && len(rep.PlaintextHeaderKeys) > 0

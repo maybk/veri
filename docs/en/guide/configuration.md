@@ -49,7 +49,7 @@ veri config init                               # Generate commented template (mo
 veri config path                               # Print active config file path
 ```
 
-`config.toml` enforces strict unknown-key and value validation. `veri config set` refuses plaintext `api_key` / `token` values (only `env:VAR_NAME` is allowed); store keys via `veri key set <provider>` or `veri key import`. `veri key import --from-config` encrypts plaintext keys from `config.toml` and strips plaintext lines (restoring template comments or removing sparse lines) while keeping other settings and `env:` references; supports `--dry-run`, `--overwrite`, and `--keep-config`.
+`config.toml` strictly validates syntax and known values, ignoring unknown keys with a warning without blocking execution; `veri config set/get/unset` still reject unknown key names. `veri config set` refuses plaintext `api_key` / `token` values (only `env:VAR_NAME` is allowed); store keys via `veri key set <provider>` or `veri key import`. `veri key import --from-config` encrypts plaintext keys from `config.toml` and strips plaintext lines (restoring template comments or removing sparse lines) while keeping other settings and `env:` references; supports `--dry-run`, `--overwrite`, and `--keep-config`.
 
 ## Core Configuration Fields
 

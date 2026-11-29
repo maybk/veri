@@ -41,6 +41,7 @@ func newCacheInfoCmd(rt *runtimeEnv) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rt.emitConfigWarnings(loaded)
 			info, err := app.InspectCache(loaded)
 			if err != nil {
 				return core.WrapError(core.CodeInternal, "failed to inspect cache", err)
@@ -72,6 +73,7 @@ func newCacheClearCmd(rt *runtimeEnv) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rt.emitConfigWarnings(loaded)
 			res, err := app.ClearDiskCache(loaded.CacheDir)
 			if err != nil {
 				return core.WrapError(core.CodeInternal, "failed to clear disk cache", err)

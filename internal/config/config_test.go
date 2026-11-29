@@ -86,14 +86,31 @@ func TestWriteTemplateEncryptedVaultAndMCPEnvPrecedence(t *testing.T) {
 	}
 }
 
-func TestUnknownKeyRejectionAndPermissionWarning(t *testing.T) {
+func TestUnknownKeyWarningAndPermissionWarning(t *testing.T) {
 	tmp := t.TempDir()
-	badPath := filepath.Join(tmp, "bad.toml")
-	if err := os.WriteFile(badPath, []byte("[search]\ntypo_option = true\n"), 0o600); err != nil {
+	unknownPath := filepath.Join(tmp, "unknown.toml")
+	unknownTOML := "" +
+		"[search]\n" +
+		"count = 6\n" +
+		"typo_option = true\n\n" +
+		"[future]\n" +
+		"enabled = true\n" +
+		"[future.nested]\n" +
+		"mode = \"v2\"\n\n" +
+		"[future_empty]\n"
+	if err := os.WriteFile(unknownPath, []byte(unknownTOML), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadWithEnv(badPath, func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "typo_option") {
-		t.Fatalf("expected unknown key error mentioning typo_option, got %v", err)
+	unknownLoaded, err := LoadWithEnv(unknownPath, func(string) string { return "" })
+	if err != nil {
+		t.Fatalf("unknown config keys must not block loading, got err=%v", err)
+	}
+	if unknownLoaded.Config.Search.Count != 6 {
+		t.Fatalf("known key must still take effect alongside unknown keys: count=%d", unknownLoaded.Config.Search.Count)
+	}
+	wantUnknown := []string{"future.enabled", "future.nested.mode", "future_empty", "search.typo_option"}
+	if !slices.Equal(unknownLoaded.UnknownKeys, wantUnknown) {
+		t.Fatalf("UnknownKeys = %v, want %v", unknownLoaded.UnknownKeys, wantUnknown)
 	}
 
 	plainPath := filepath.Join(tmp, "plain.toml")

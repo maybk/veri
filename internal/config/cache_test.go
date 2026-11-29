@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -60,13 +61,17 @@ func TestCacheConfigOverridesSetUnsetAndLegacyRejection(t *testing.T) {
 	tmp := t.TempDir()
 	cfgPath := filepath.Join(tmp, "config.toml")
 
-	// 1. 旧 [mcp].cache_ttl / cache_size 已彻底废弃，应触发严格未知键拒绝。
+	// 1. 旧 [mcp].cache_ttl / cache_size 已废弃：加载不阻断，但必须忽略并记入 UnknownKeys。
 	legacyPath := filepath.Join(tmp, "legacy.toml")
 	if err := os.WriteFile(legacyPath, []byte("[mcp]\ncache_ttl = \"5m\"\ncache_size = 128\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadWithEnv(legacyPath, noEnv); err == nil || !strings.Contains(err.Error(), "cache_ttl") {
-		t.Fatalf("expected legacy mcp.cache_ttl to be rejected as unknown key, got %v", err)
+	legacyLoaded, err := LoadWithEnv(legacyPath, noEnv)
+	if err != nil {
+		t.Fatalf("legacy unknown cache keys must not block load, got %v", err)
+	}
+	if !slices.Equal(legacyLoaded.UnknownKeys, []string{"mcp.cache_size", "mcp.cache_ttl"}) {
+		t.Fatalf("expected legacy cache keys in UnknownKeys, got %v", legacyLoaded.UnknownKeys)
 	}
 
 	// 2. 顶层修改 cache.fetch_ttl = "30m" 同步影响未覆写的 CLI 与 MCP。

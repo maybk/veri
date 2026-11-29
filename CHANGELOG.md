@@ -6,14 +6,15 @@
 
 ### 新增
 
-- 新增联网问答（`veri ask` 与 MCP `web_ask`，默认关闭，可按 CLI / MCP 单独开启），支持按语种自动选路、快速与深度模式、域名与时间过滤，并附带引用来源。
-- 支持 DeepSeek、xAI、OpenAI 与 Anthropic 作为联网问答源（均兼容第三方中转服务）。
-- 支持为 xAI、OpenAI 与 Anthropic 配置自定义请求头，并可通过 `veri key set vault:<name>` 本地加密保存凭据。
+- 新增联网问答（按需开启），支持语种分链、快速/深度模式、域名与时间过滤及引用来源。
+- 支持 DeepSeek、xAI、OpenAI 与 Anthropic 联网问答（兼容第三方中转）。
+- 支持为 xAI、OpenAI 与 Anthropic 配置自定义请求头，并可通过 `veri key set vault:<name>` 加密保存凭据。
 
 ### 变更
 
-- `search` 与 `ask` 传入单一厂商专属扩展参数时自动选用该厂商，无需再显式指定 Provider。
-- `veri doctor` 新增联网问答状态、回答源与自定义请求头检查。
+- `search` 与 `ask` 传入单一厂商专属扩展参数时自动选用该厂商。
+- 配置文件中的未知配置项不再阻断运行，改为忽略并提示警告。
+- `veri doctor` 新增联网问答、自定义请求头与未知配置项检查。
 
 ## [0.2.9] - 2026-11-28
 

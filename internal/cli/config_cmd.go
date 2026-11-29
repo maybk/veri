@@ -96,6 +96,7 @@ func newConfigGetCmd(rt *runtimeEnv) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rt.emitConfigWarnings(loaded)
 			res, err := config.GetValue(loaded, args[0])
 			if err != nil {
 				return err
@@ -165,6 +166,7 @@ func newConfigShowCmd(rt *runtimeEnv) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rt.emitConfigWarnings(loaded)
 			if overridesOnly {
 				if showJSON {
 					jsonText, jErr := render.MarshalEnvelopeJSON(config.OverridesMap(loaded))

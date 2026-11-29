@@ -81,7 +81,7 @@ func SetValue(path, rawKey, rawVal string, getenv func(string) string) (SetResul
 	)
 	if exists {
 		var decErr error
-		origCfg, origMeta, decErr = decodeKnownTOML(path, origRaw)
+		origCfg, origMeta, decErr = decodeTOML(path, origRaw)
 		if decErr != nil {
 			return SetResult{}, decErr
 		}
@@ -96,9 +96,11 @@ func SetValue(path, rawKey, rawVal string, getenv func(string) string) (SetResul
 		return SetResult{}, err
 	}
 	if exists {
-		if err := verifyUntouchedKeysPreserved(path, origCfg, rawCandidate, origMeta, candidateMeta, map[string]bool{info.Key: true}); err != nil {
+		if err := verifyUntouchedKeysPreserved(path, origRaw, edited, origCfg, rawCandidate, origMeta, candidateMeta, map[string]bool{info.Key: true}); err != nil {
 			return SetResult{}, err
 		}
+	} else if len(candidateMeta.Undecoded()) > 0 {
+		return SetResult{}, manualEditError(info.Key, path, "unexpected unknown key after edit")
 	}
 
 	outBytes := restoreLineEnding(edited, lineEnding)
@@ -137,8 +139,8 @@ func UnsetValue(path, rawKey string) (UnsetResult, error) {
 		return UnsetResult{Path: path, Key: info.Key, Changed: false}, nil
 	}
 
-	// 先严格解码并检查未知键与目标键定义，允许用 unset 修复单个越界值，未定义时幂等返回。
-	origCfg, origMeta, decErr := decodeKnownTOML(path, origRaw)
+	// 先解码并检查目标键定义（容忍高版本未知键并原样保留），允许用 unset 修复单个越界值，未定义时幂等返回。
+	origCfg, origMeta, decErr := decodeTOML(path, origRaw)
 	if decErr != nil {
 		return UnsetResult{}, decErr
 	}
@@ -155,7 +157,7 @@ func UnsetValue(path, rawKey string) (UnsetResult, error) {
 	if err != nil {
 		return UnsetResult{}, err
 	}
-	if err := verifyUntouchedKeysPreserved(path, origCfg, rawCandidate, origMeta, candidateMeta, map[string]bool{info.Key: true}); err != nil {
+	if err := verifyUntouchedKeysPreserved(path, origRaw, edited, origCfg, rawCandidate, origMeta, candidateMeta, map[string]bool{info.Key: true}); err != nil {
 		return UnsetResult{}, err
 	}
 
@@ -314,19 +316,6 @@ func invalidTOMLError(path string, decErr error) *core.Error {
 		WithParam("detail", safeDetail)
 }
 
-func unknownConfigKeysError(path string, undecoded []toml.Key) *core.Error {
-	keys := make([]string, len(undecoded))
-	for i, k := range undecoded {
-		keys[i] = k.String()
-	}
-	keyList := strings.Join(keys, ", ")
-	return core.NewError(core.CodeInvalidArgument, fmt.Sprintf("unknown configuration key(s) in %q: %s", path, keyList)).
-		WithHint("Check spelling in config.toml or run `veri config show` to inspect supported fields.").
-		WithI18n("err.config_unknown_keys", "hint.unknown_config_keys").
-		WithParam("path", path).
-		WithParam("keys", keyList)
-}
-
 func manualEditError(key, path, detail string) *core.Error {
 	return core.NewError(core.CodeInvalidArgument, fmt.Sprintf("cannot safely update %q in %q (%s)", key, path, detail)).
 		WithMsgKey("err.config_edit_manual").
@@ -334,14 +323,11 @@ func manualEditError(key, path, detail string) *core.Error {
 		WithParam("path", path)
 }
 
-func decodeKnownTOML(path, raw string) (Config, toml.MetaData, error) {
+func decodeTOML(path, raw string) (Config, toml.MetaData, error) {
 	cfg := Default()
 	meta, err := toml.Decode(raw, &cfg)
 	if err != nil {
 		return Config{}, toml.MetaData{}, invalidTOMLError(path, err)
-	}
-	if undecoded := meta.Undecoded(); len(undecoded) > 0 {
-		return Config{}, toml.MetaData{}, unknownConfigKeysError(path, undecoded)
 	}
 	return cfg, meta, nil
 }
@@ -377,7 +363,7 @@ func readExistingConfigFile(path string) (string, os.FileMode, bool, error) {
 
 func verifyEditedTOML(path, edited string, entry keyEntry, expected any, wantDefined bool) (Config, Config, toml.MetaData, error) {
 	info := entry.info
-	rawCfg, meta, err := decodeKnownTOML(path, edited)
+	rawCfg, meta, err := decodeTOML(path, edited)
 	if err != nil {
 		return Config{}, Config{}, toml.MetaData{}, err
 	}
@@ -400,8 +386,8 @@ func verifyEditedTOML(path, edited string, entry keyEntry, expected any, wantDef
 	return rawCfg, validated, meta, nil
 }
 
-// verifyUntouchedKeysPreserved 强校验编辑后所有非目标配置键保持定义且值不变。
-func verifyUntouchedKeysPreserved(path string, origCfg, candidateCfg Config, origMeta, newMeta toml.MetaData, skipKeys map[string]bool) error {
+// verifyUntouchedKeysPreserved 强校验编辑后所有非目标已知键、custom_headers 与未知键均保持定义且值不变。
+func verifyUntouchedKeysPreserved(path, origRaw, edited string, origCfg, candidateCfg Config, origMeta, newMeta toml.MetaData, skipKeys map[string]bool) error {
 	for _, entry := range keyEntriesCached() {
 		if skipKeys[entry.info.Key] {
 			continue
@@ -429,7 +415,7 @@ func verifyUntouchedKeysPreserved(path string, origCfg, candidateCfg Config, ori
 			return manualEditError(fmt.Sprintf("providers.%s.custom_headers", prov), path, "unexpected custom_headers change during edit")
 		}
 	}
-	return nil
+	return verifyUnknownKeysPreserved(path, origRaw, edited, origMeta, newMeta)
 }
 
 func valuesEqual(vt ValueType, got, expected any) bool {

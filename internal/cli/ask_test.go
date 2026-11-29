@@ -488,12 +488,25 @@ func TestDoctorCustomHeadersWarningsAndPlaintextAudit(t *testing.T) {
 		if code != clikit.ExitOK {
 			t.Fatalf("doctor exit=%d, want 0\nout:\n%s\nerr:\n%s", code, out.String(), errBuf.String())
 		}
-		combined := out.String() + "\n" + errBuf.String()
 		if !strings.Contains(out.String(), "veri key set vault:<name>") ||
-			!strings.Contains(errBuf.String(), "veri key set vault:<name>") ||
-			strings.Contains(combined, "veri key import --from-config") ||
-			strings.Contains(combined, "raw-gateway-secret-654321") {
-			t.Fatalf("unexpected header-only perm warning output:\nstdout:\n%s\nstderr:\n%s", out.String(), errBuf.String())
+			errBuf.Len() != 0 ||
+			strings.Contains(out.String(), "veri key import --from-config") ||
+			strings.Contains(out.String(), "raw-gateway-secret-654321") {
+			t.Fatalf("unexpected header-only doctor perm warning output:\nstdout:\n%s\nstderr:\n%s", out.String(), errBuf.String())
+		}
+		var provOut, provErr bytes.Buffer
+		provCode := ExecuteContext(context.Background(),
+			[]string{"--config", cfgPath, "--no-color", "--ui-lang", "zh", "providers"},
+			nil, BuildInfo{Version: "0.3.0-test"}, strings.NewReader(""), &provOut, &provErr, func(k string) string {
+				if k == spec.EnvDeepSeekAPIKey {
+					return "sk-ds-doc-perm-test"
+				}
+				return ""
+			})
+		if provCode != clikit.ExitOK || !strings.Contains(provErr.String(), "veri key set vault:<name>") ||
+			strings.Contains(provErr.String(), "veri key import --from-config") ||
+			strings.Contains(provErr.String(), "raw-gateway-secret-654321") {
+			t.Fatalf("unexpected startup header-only perm warning:\ncode=%d\nstderr:\n%s", provCode, provErr.String())
 		}
 	})
 }

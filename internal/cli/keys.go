@@ -283,6 +283,7 @@ func newKeyListCmd(rt *runtimeEnv) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			rt.emitConfigWarnings(loaded)
 
 			missingLabel := rt.cat.T("table.val.missing")
 			yesLabel := rt.cat.T("table.val.yes")

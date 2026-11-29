@@ -419,19 +419,42 @@ func isAutoLangSetting(raw string) bool {
 }
 
 func (rt *runtimeEnv) loadApp() (*app.App, error) {
+	return rt.loadAppWithWarnings(true)
+}
+
+func (rt *runtimeEnv) loadAppSilent() (*app.App, error) {
+	return rt.loadAppWithWarnings(false)
+}
+
+func (rt *runtimeEnv) loadAppWithWarnings(emitWarnings bool) (*app.App, error) {
 	loaded, err := config.LoadWithEnv(rt.flags.configPath, rt.getenv)
 	if err != nil {
 		return nil, err
 	}
 	rt.scrubber = redact.NewScrubber(loaded.AllSecrets)
-	if loaded.PermWarning && !rt.flags.quiet {
+	if emitWarnings {
+		rt.emitConfigWarnings(loaded)
+	}
+	return app.NewWithStderr(loaded, rt.info.Version, rt.stderr)
+}
+
+func (rt *runtimeEnv) emitConfigWarnings(loaded *config.Loaded) {
+	if loaded == nil || rt.flags.quiet {
+		return
+	}
+	if len(loaded.UnknownKeys) > 0 {
+		_, _ = fmt.Fprintln(rt.stderr, rt.cat.T("note.unknown_config_keys",
+			"path", loaded.Path,
+			"keys", strings.Join(loaded.UnknownKeys, ", "),
+		))
+	}
+	if loaded.PermWarning {
 		headersOnly := len(loaded.PlaintextProviders) == 0 && len(loaded.PlaintextHeaderKeys) > 0
 		_, _ = fmt.Fprintln(rt.stderr, formatConfigPermNote(rt.cat, loaded.Path, headersOnly))
 	}
-	if loaded.VaultPermWarning && !rt.flags.quiet {
+	if loaded.VaultPermWarning {
 		_, _ = fmt.Fprintln(rt.stderr, formatVaultPermWarn(rt.cat))
 	}
-	return app.NewWithStderr(loaded, rt.info.Version, rt.stderr)
 }
 
 func formatConfigPermNote(cat i18n.Catalog, path string, headersOnly bool) string {

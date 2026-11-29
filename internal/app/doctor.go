@@ -57,6 +57,7 @@ type DoctorReport struct {
 	VaultPermWarning    bool                    `json:"vault_perm_warning"`
 	PlaintextProviders  []string                `json:"plaintext_providers,omitempty"`
 	PlaintextHeaderKeys []string                `json:"plaintext_header_keys,omitempty"`
+	UnknownKeys         []string                `json:"unknown_keys,omitempty"`
 	MissingHeaderRefs   []config.HeaderRefIssue `json:"missing_header_refs,omitempty"`
 	AllowPrivate        bool                    `json:"allow_private"`
 	FakeIPAuto          bool                    `json:"fake_ip_auto"`
@@ -118,6 +119,7 @@ func (a *App) RunDoctor(ctx context.Context, uiLocale, uiSource string, live boo
 		VaultPermWarning:    a.loaded.VaultPermWarning,
 		PlaintextProviders:  slices.Clone(a.loaded.PlaintextProviders),
 		PlaintextHeaderKeys: slices.Clone(a.loaded.PlaintextHeaderKeys),
+		UnknownKeys:         slices.Clone(a.loaded.UnknownKeys),
 		MissingHeaderRefs:   slices.Clone(a.loaded.MissingHeaderRefs),
 		AllowPrivate:        a.loaded.Config.Network.AllowPrivate,
 		FakeIPAuto:          a.loaded.Config.Network.FakeIPAuto,
@@ -141,6 +143,9 @@ func (a *App) RunDoctor(ctx context.Context, uiLocale, uiSource string, live boo
 	}
 	if a.loaded.FileExists && runtime.GOOS != "windows" {
 		rep.ConfigMode = fmt.Sprintf("%04o", a.loaded.FileMode.Perm())
+	}
+	if len(rep.UnknownKeys) > 0 {
+		rep.Issues++
 	}
 	if rep.PermWarning {
 		rep.Issues++

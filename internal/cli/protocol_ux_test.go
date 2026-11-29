@@ -123,14 +123,32 @@ func TestCLIValidationLocalizationConflictsAndGuards(t *testing.T) {
 		t.Fatalf("version --json failed: code=%d out=%q err=%q", code, out, errStr)
 	}
 
-	// 6. 配置文件未知键、TOML 语法错、目录路径与非法 VERI_TIMEOUT 均在 zh-CN 下完全本地化
+	// 6. 配置文件未知键不阻断运行并在 stderr / doctor 中本地化提示；TOML 语法错、目录路径与非法 VERI_TIMEOUT 仍严格报错
 	badKeyCfg := filepath.Join(t.TempDir(), "badkey.toml")
-	if err := os.WriteFile(badKeyCfg, []byte("[search]\nbogus_field = 1\n"), 0o600); err != nil {
+	if err := os.WriteFile(badKeyCfg, []byte("[search]\nbogus_field = 1\n\n[future]\nenabled = true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var o1, e1 bytes.Buffer
-	if c := ExecuteContext(context.Background(), []string{"--config", badKeyCfg, "--ui-lang", "zh", "--no-color", "config", "show"}, repoFS, BuildInfo{Version: "1.0.0"}, strings.NewReader(""), &o1, &e1, func(string) string { return "" }); c != 2 || !strings.Contains(e1.String(), "包含未知配置项") {
-		t.Fatalf("expected localized unknown config keys error, code=%d err=%q", c, e1.String())
+	if c := ExecuteContext(context.Background(), []string{"--config", badKeyCfg, "--ui-lang", "zh", "--no-color", "config", "show"}, repoFS, BuildInfo{Version: "1.0.0"}, strings.NewReader(""), &o1, &e1, func(string) string { return "" }); c != 0 || !strings.Contains(o1.String(), "[search]") || !strings.Contains(e1.String(), "未知配置项") || !strings.Contains(e1.String(), "future.enabled") || !strings.Contains(e1.String(), "search.bogus_field") {
+		t.Fatalf("expected non-blocking localized unknown config keys warning, code=%d out=%q err=%q", c, o1.String(), e1.String())
+	}
+	var o1q, e1q bytes.Buffer
+	if c := ExecuteContext(context.Background(), []string{"--config", badKeyCfg, "--ui-lang", "zh", "-q", "config", "show"}, repoFS, BuildInfo{Version: "1.0.0"}, strings.NewReader(""), &o1q, &e1q, func(string) string { return "" }); c != 0 || e1q.Len() != 0 {
+		t.Fatalf("expected -q to silence unknown config keys warning, code=%d err=%q", c, e1q.String())
+	}
+	var docOut, docErr bytes.Buffer
+	docEnv := func(k string) string {
+		if k == "DEEPSEEK_API_KEY" {
+			return "sk-doctor-test"
+		}
+		return ""
+	}
+	if c := ExecuteContext(context.Background(), []string{"--config", badKeyCfg, "--ui-lang", "zh", "--no-color", "doctor"}, repoFS, BuildInfo{Version: "1.0.0"}, strings.NewReader(""), &docOut, &docErr, docEnv); c != 0 || !strings.Contains(docOut.String(), "未知配置项") || !strings.Contains(docOut.String(), "future.enabled") || docErr.Len() != 0 {
+		t.Fatalf("expected doctor to report unknown config keys cleanly without duplicate stderr warning, code=%d out=%q err=%q", c, docOut.String(), docErr.String())
+	}
+	var docJSONOut, docJSONErr bytes.Buffer
+	if c := ExecuteContext(context.Background(), []string{"--config", badKeyCfg, "--ui-lang", "en", "doctor", "--json"}, repoFS, BuildInfo{Version: "1.0.0"}, strings.NewReader(""), &docJSONOut, &docJSONErr, docEnv); c != 0 || !strings.Contains(docJSONOut.String(), `"unknown_keys"`) || !strings.Contains(docJSONOut.String(), `"future.enabled"`) || docJSONErr.Len() != 0 {
+		t.Fatalf("expected doctor --json to report unknown_keys cleanly, code=%d out=%q err=%q", c, docJSONOut.String(), docJSONErr.String())
 	}
 
 	badTOMLCfg := filepath.Join(t.TempDir(), "bad.toml")

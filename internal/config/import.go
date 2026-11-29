@@ -99,7 +99,7 @@ func ImportKeysFromConfigToVault(cfgPath, secretsDir string, opts ImportOptions)
 		return res, nil
 	}
 
-	rawOrigCfg, origMeta, decErr := decodeKnownTOML(cfgPath, origRaw)
+	rawOrigCfg, origMeta, decErr := decodeTOML(cfgPath, origRaw)
 	if decErr != nil {
 		return res, decErr
 	}
@@ -271,7 +271,7 @@ func prepareCleanedConfigTOML(path, normalized string, origCfg Config, origMeta 
 		cleanedSet[entry.info.Key] = true
 	}
 
-	rawCandidate, meta, err := decodeKnownTOML(path, edited)
+	rawCandidate, meta, err := decodeTOML(path, edited)
 	if err != nil {
 		return "", manualEditError(cleanEntries[0].info.Key, path, "complex table syntax requires manual edit")
 	}
@@ -284,7 +284,7 @@ func prepareCleanedConfigTOML(path, normalized string, origCfg Config, origMeta 
 			return "", manualEditError(entry.info.Key, path, "duplicate or inline definition")
 		}
 	}
-	if err := verifyUntouchedKeysPreserved(path, origCfg, rawCandidate, origMeta, meta, cleanedSet); err != nil {
+	if err := verifyUntouchedKeysPreserved(path, normalized, edited, origCfg, rawCandidate, origMeta, meta, cleanedSet); err != nil {
 		return "", err
 	}
 	return edited, nil

@@ -434,14 +434,46 @@ func TestSuggestKeyAndPreWriteValidationSafety(t *testing.T) {
 		}
 	}
 
-	// UnsetValue 遇到含未知键的配置必须报错拦截，不能静默返回未设置；
+	// 含高版本未知键（含空表、表数组、带时区时间及已知段内未知字段）的配置允许 SetValue / UnsetValue / Import，并原样保留所有未知键；
 	// 同时支持通过 SetValue / UnsetValue 修复单个越界值。
 	unknownPath := filepath.Join(dir, "unknown.toml")
-	if err := os.WriteFile(unknownPath, []byte("[providers.zhihu_web]\nsearch_d = \"realtime\"\n"), 0o600); err != nil {
+	unknownOrig := "" +
+		"[providers.deepseek]\n" +
+		"api_key = \"sk-legacy-plain-123456\"\n\n" +
+		"[providers.zhihu_web]\n" +
+		"search_d = \"realtime\"\n\n" +
+		"[future]\n" +
+		"enabled = true\n" +
+		"since = 2026-11-29T12:00:00+08:00\n" +
+		"score = nan\n\n" +
+		"[[future_items]]\n" +
+		"name = \"alpha\"\n"
+	if err := os.WriteFile(unknownPath, []byte(unknownOrig), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := UnsetValue(unknownPath, "providers.zhihu_web.search_db"); core.AsError(err) == nil || core.AsError(err).MsgKey != "err.config_unknown_keys" {
-		t.Fatalf("expected UnsetValue to reject unknown keys in file, got %v", err)
+	if uRes, err := UnsetValue(unknownPath, "providers.zhihu_web.search_db"); err != nil || uRes.Changed {
+		t.Fatalf("expected UnsetValue on undefined known key to succeed idempotently alongside unknown keys, got %+v err=%v", uRes, err)
+	}
+	if _, err := SetValue(unknownPath, "search.count", "9", noEnv); err != nil {
+		t.Fatalf("expected SetValue to succeed while preserving unknown keys, got %v", err)
+	}
+	if _, err := UnsetValue(unknownPath, "search.count"); err != nil {
+		t.Fatalf("expected UnsetValue to succeed while preserving unknown keys, got %v", err)
+	}
+	impDir := filepath.Join(dir, "vault_unknown")
+	if impRes, err := ImportKeysFromConfigToVault(unknownPath, impDir, ImportOptions{}); err != nil || len(impRes.Entries) != 1 || impRes.Entries[0].Action != ImportActionImported || !impRes.Entries[0].ConfigCleaned {
+		t.Fatalf("expected ImportKeysFromConfigToVault to preserve unknown keys, got %+v err=%v", impRes, err)
+	}
+	afterUnknown, err := LoadWithEnv(unknownPath, noEnv)
+	if err != nil {
+		t.Fatalf("LoadWithEnv after editing file with unknown keys failed: %v", err)
+	}
+	wantUnknown := []string{"future.enabled", "future.score", "future.since", "future_items.name", "providers.zhihu_web.search_d"}
+	if !slices.Equal(afterUnknown.UnknownKeys, wantUnknown) {
+		t.Fatalf("unknown keys altered during edit/import: got %v, want %v", afterUnknown.UnknownKeys, wantUnknown)
+	}
+	if rawAfter, err := os.ReadFile(unknownPath); err != nil || !strings.Contains(string(rawAfter), "2026-11-29T12:00:00+08:00") || !strings.Contains(string(rawAfter), `name = "alpha"`) {
+		t.Fatalf("expected unknown key values preserved verbatim, got err=%v content=%q", err, string(rawAfter))
 	}
 
 	brokenPath := filepath.Join(dir, "broken_val.toml")

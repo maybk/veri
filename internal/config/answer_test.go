@@ -105,26 +105,6 @@ func TestAnswerConfigValidationErrors(t *testing.T) {
 			toml: "[providers.deepseek]\nask_concurrency = -2\n",
 			want: "providers.deepseek.ask_concurrency",
 		},
-		{
-			name: "legacy answer section rejected",
-			toml: "[answer]\ndepth = \"deep\"\n",
-			want: "unknown configuration key",
-		},
-		{
-			name: "legacy mcp.ask rejected",
-			toml: "[mcp]\nask = true\n",
-			want: "unknown configuration key",
-		},
-		{
-			name: "legacy answer_concurrency rejected",
-			toml: "[providers.deepseek]\nanswer_concurrency = 2\n",
-			want: "unknown configuration key",
-		},
-		{
-			name: "legacy answer_model rejected",
-			toml: "[providers.deepseek]\nanswer_model = \"deepseek-flash\"\n",
-			want: "unknown configuration key",
-		},
 	}
 
 	for _, tc := range cases {
@@ -139,6 +119,33 @@ func TestAnswerConfigValidationErrors(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %q, want substring %q", err.Error(), tc.want)
+			}
+		})
+	}
+
+	// 旧版或未识别配置项不阻断加载，而是记入 UnknownKeys 供警告与 doctor 提示，且不触发旧行为。
+	legacyCases := []struct {
+		name    string
+		toml    string
+		wantKey string
+	}{
+		{name: "legacy answer section", toml: "[answer]\ndepth = \"deep\"\n", wantKey: "answer.depth"},
+		{name: "legacy mcp.ask", toml: "[mcp]\nask = true\n", wantKey: "mcp.ask"},
+		{name: "legacy answer_concurrency", toml: "[providers.deepseek]\nanswer_concurrency = 2\n", wantKey: "providers.deepseek.answer_concurrency"},
+		{name: "legacy answer_model", toml: "[providers.deepseek]\nanswer_model = \"deepseek-flash\"\n", wantKey: "providers.deepseek.answer_model"},
+	}
+	for _, tc := range legacyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := filepath.Join(t.TempDir(), "config.toml")
+			if err := os.WriteFile(p, []byte(tc.toml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			loaded, err := LoadWithEnv(p, func(string) string { return "" })
+			if err != nil {
+				t.Fatalf("legacy unknown key must not fail load: %v", err)
+			}
+			if !slices.Equal(loaded.UnknownKeys, []string{tc.wantKey}) {
+				t.Fatalf("UnknownKeys = %v, want [%s]", loaded.UnknownKeys, tc.wantKey)
 			}
 		})
 	}
@@ -278,13 +285,20 @@ func TestAnswerConfigSetAndUnset(t *testing.T) {
 }
 
 func TestXAIConfigSourcesAndCustomHeaders(t *testing.T) {
-	t.Run("reject old headers key and invalid custom_headers entries", func(t *testing.T) {
+	t.Run("reject invalid custom_headers entries and warn on legacy headers key", func(t *testing.T) {
+		legacyPath := filepath.Join(t.TempDir(), "legacy.toml")
+		if err := os.WriteFile(legacyPath, []byte("[providers.xai.headers]\nX-Title = \"veri\"\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if loaded, err := LoadWithEnv(legacyPath, func(string) string { return "" }); err != nil || !slices.Equal(loaded.UnknownKeys, []string{"providers.xai.headers.X-Title"}) {
+			t.Fatalf("legacy headers key should warn without failing: loaded=%+v err=%v", loaded, err)
+		}
+
 		badCases := []struct {
 			name string
 			toml string
 			want string
 		}{
-			{"legacy_headers_key", "[providers.xai.headers]\nX-Title = \"veri\"\n", "unknown configuration key"},
 			{"forbidden_authorization", "[providers.xai.custom_headers]\nAuthorization = \"env:CUSTOM_AUTH\"\n", "forbidden header"},
 			{"forbidden_proxy_authorization", "[providers.xai.custom_headers]\nProxy-Authorization = \"vault:proxy_tok\"\n", "forbidden header"},
 			{"duplicate_case_insensitive", "[providers.xai.custom_headers]\nX-Title = \"a\"\nx-title = \"b\"\n", "duplicate header"},
@@ -523,7 +537,6 @@ func TestAnthropicConfigValidationMissingRefsAndSetValuePreservesHeaders(t *test
 		{"invalid_web_search_tool", "[providers.anthropic]\nweb_search_tool = \"bad tool!\"\n", "web_search_tool"},
 		{"invalid_max_uses", "[providers.anthropic]\nmax_uses = 99\n", "max_uses"},
 		{"invalid_thinking_budget", "[providers.anthropic]\ndeep_thinking_budget = 512\n", "deep_thinking_budget"},
-		{"legacy_headers_table", "[providers.anthropic.headers]\nX-Title = \"veri\"\n", "unknown configuration key"},
 		{"forbidden_x_api_key_header", "[providers.anthropic.custom_headers]\nx-api-key = \"env:MY_KEY\"\n", "forbidden header"},
 	}
 	for _, tc := range badCases {
@@ -537,6 +550,13 @@ func TestAnthropicConfigValidationMissingRefsAndSetValuePreservesHeaders(t *test
 				t.Fatalf("%s: got err=%v, want %q", tc.name, err, tc.want)
 			}
 		})
+	}
+	legacyAnthPath := filepath.Join(t.TempDir(), "legacy_anth.toml")
+	if err := os.WriteFile(legacyAnthPath, []byte("[providers.anthropic.headers]\nX-Title = \"veri\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if loaded, err := LoadWithEnv(legacyAnthPath, func(string) string { return "" }); err != nil || !slices.Equal(loaded.UnknownKeys, []string{"providers.anthropic.headers.X-Title"}) {
+		t.Fatalf("legacy anthropic headers key should warn without failing: loaded=%+v err=%v", loaded, err)
 	}
 
 	// 3. 缺失 env: / vault: 引用记录在 MissingHeaderRefs，且 SetValue 不破坏已存在的 custom_headers 表。
