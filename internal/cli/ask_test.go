@@ -643,7 +643,7 @@ func TestAskXAIHandlesSymmetricNarrowingEndToEnd(t *testing.T) {
 		out.Reset()
 		errBuf.Reset()
 		code = ExecuteContext(t.Context(), tc.args, nil, BuildInfo{Version: "0.3.0-test"}, strings.NewReader(""), &out, &errBuf, envFn)
-		if code != clikit.ExitUsage || !strings.Contains(errBuf.String(), tc.wantSub) || strings.Contains(errBuf.String(), "不支持所传过滤条件") || len(bodySnapshot()) != 1 {
+		if code != clikit.ExitUsage || !strings.Contains(errBuf.String(), tc.wantSub) || strings.Contains(errBuf.String(), "不支持当前过滤条件") || len(bodySnapshot()) != 1 {
 			t.Fatalf("invalid xai opt under --strict (%v): code=%d calls=%d stderr=%s", tc.args, code, len(bodySnapshot()), errBuf.String())
 		}
 	}

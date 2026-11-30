@@ -1,6 +1,6 @@
 # Usage Guide
 
-Daily handbook for using `veri`: zero-key page extraction, multi-provider API key setup, command recipes, AI agent integration, upgrades, uninstalling, and troubleshooting.
+Daily handbook for using `veri`: zero-key page extraction, API key setup, search/fetch/ask command recipes, AI agent integration, upgrades, uninstalling, and troubleshooting.
 
 - [Zero-Key Experience](#zero-key-experience)
 - [Configure API Keys](#configure-api-keys)
@@ -23,7 +23,7 @@ veri fetch https://github.com/modelcontextprotocol/go-sdk/blob/main/README.md#L1
 
 ## Configure API Keys
 
-To enable web search and cloud-enhanced extraction, **configure any single search provider key**. When multiple providers are configured, `veri` enables all of them and automatically fails over on rate limits, timeouts, or errors.
+Web search and cloud extraction need any single search provider key; cited Q&A (`ask`) needs an answer provider key plus `ask.enabled`. When multiple providers are configured, `veri` fails over automatically on rate limits, timeouts, or errors.
 
 ### Quick Setup
 
@@ -106,6 +106,7 @@ veri doctor --live --yes
 
 - **Zero-cost, no-card starter**: `keenable` + `exa` + `tavily` + `parallel` for English search and extraction (add `linkup` with a work email, and `firecrawl` or self-hosted Firecrawl for heavy anti-bot sites); for Chinese search, pair `keenable` + `zhihu` + `tencent_wsa` (2,000/month).
 - **Low-cost, high-quality workhorse**: `parallel` (`fast` search and Extract at $1 / 1,000) + `exa` for English; `deepseek` (fast, low-cost, no charge on failures/empty results) + `zhihu` (one key unlocks both `zhihu` and `zhihu_web`) for Chinese.
+- **Cited Q&A (opt-in)**: `deepseek` for fast, low-cost Chinese/English Q&A; `xai` for combined web and real-time X posts; or `xai`, `openai`, and `anthropic` with custom `base_url` for third-party relays and gateways.
 - **Privacy-sensitive workflows**: `keenable` retains queries/results by default and `parallel` standard terms allow de-identified training use; disable either on demand with `veri config set providers.keenable.enabled false` or switch providers.
 
 ### Advanced Key Management
@@ -128,7 +129,7 @@ veri config set providers.keenable.enabled false
 ```
 
 - **Safety and dry-run**: `veri config set` refuses plaintext `api_key` / `token` values; add `--dry-run` to preview `veri key import --from-config` before rewriting `config.toml`.
-- **More configuration**: environment variable overrides, cross-device migration, and additional settings are documented in the [Configuration Guide](./configuration.md).
+- **Config file**: run `veri config init` to generate a `config.toml` template; see the [Configuration Guide](./configuration.md) for environment variables and full settings.
 
 ## Command Recipes
 
@@ -227,6 +228,34 @@ veri ask -o xai.handles=golang -t 30d "Recent @golang posts"
 veri ask -q --format urls "Go 1.27 release notes" | veri fetch -
 ```
 
+#### Using Third-Party Relays and Gateways
+
+Works with third-party relays and gateways such as New-API, OpenRouter, and Cloudflare AI Gateway. Pick the provider matching your relay's API protocol (do not mix protocols, or search parameters will not match):
+
+- **xAI `/responses` relay** → use `xai`
+- **OpenAI `/responses` or `/chat/completions` relay** → use `openai`
+- **Anthropic `/messages` relay** → use `anthropic`
+
+```bash
+# Common 3 steps (xai example; swap in openai or anthropic as needed)
+# 1) Save your relay API key
+veri key set xai
+# 2) Set the relay API base URL
+veri config set providers.xai.base_url https://relay.example/v1
+# 3) Set the model name on your relay (optional; use deep_model for deep mode)
+veri config set providers.xai.quick_model grok-4.5
+
+# Only when using openai and your relay does not support /responses:
+# 4) Switch to the Chat Completions protocol (optional)
+veri config set providers.openai.wire_api chat_completions
+# 5) Disable search tool params (optional: if the relay rejects them or the model searches natively)
+veri config set providers.openai.web_search_tool none
+```
+
+- **Verify setup**: run `veri providers` to inspect active endpoints (enable `ask` first via `veri config set ask.enabled true`).
+- **Extra headers**: store secrets with `veri key set vault:<name>` and reference them under `custom_headers` in `config.toml` (see the [Configuration Guide](./configuration.md#3-mcp-server-network-and-provider-settings)).
+- **Restore defaults**: run `veri config unset <option>` (e.g. `providers.xai.base_url`), then `veri key set <provider>` with your official key if needed.
+
 ## AI Agent Integration
 
 ### MCP Server
@@ -270,7 +299,7 @@ Keys saved locally via `veri key set` apply automatically—no need to duplicate
 
 ### Agent Skill
 
-Provides routing guidelines and extraction recipes for CLI-capable coding agents (usable standalone or alongside MCP). Recommended via [`npx skills`](https://skills.sh) for unified global installation and updates across agents:
+Provides search, extraction, and Q&A playbooks for CLI-capable coding agents (usable standalone or alongside MCP). Recommended via [`npx skills`](https://skills.sh) for unified global installation and updates across agents:
 
 ```bash
 npx skills add maybk/veri -g
@@ -349,7 +378,7 @@ mise uninstall npm:@maybk/veri      # mise (or mise uninstall github:maybk/veri)
 
 ### Common Issues
 
-- **No search provider available**: run `veri providers` to check enabled status. Shell `export` variables only last for the current terminal; use `veri key set <provider>` for persistent encrypted storage.
+- **No search or answer provider available**: run `veri providers` to check enabled status (`xai`, `openai`, and `anthropic` are opt-in `ask` providers only and do not participate in search). Shell `export` variables only last for the current terminal; use `veri key set <provider>` for persistent encrypted storage.
 - **Provider errors, timeouts, or rate limits**: run `veri doctor --live --yes` to diagnose authentication or connectivity. Configuring 2 or more providers enables automatic failover.
 - **Incomplete SPA / JS-rendered or anti-bot pages**: local extraction does not execute browser JavaScript; configure a cloud extractor supporting dynamic rendering (`firecrawl`, `parallel`, `linkup`, `tavily`, or `tinyfish`) so `veri` escalates automatically.
 - **Proxies and transparent proxy (TUN) setups**: honors `HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY` or explicit `network.proxy` in `config.toml`; auto-detects dual-stack TUN Fake-IP ranges (inspect with `veri doctor` or pin via `network.fake_ip_cidrs`).
@@ -358,5 +387,5 @@ mise uninstall npm:@maybk/veri      # mise (or mise uninstall github:maybk/veri)
 ## Further Reading
 
 - [Configuration Guide](./configuration.md): custom routing chains, `ask` switches, cache, proxy, full TOML schema, environment variables, and security mechanisms.
-- [Providers & Routing Guide](./providers.md): adapter technical matrix, 4 fetch strategies, and `-o key=value` provider options.
+- [Providers & Routing Guide](./providers.md): adapter technical matrix, routing modes, fetch strategies, and `-o key=value` provider options.
 - [Architecture & Directory Layout](../../zh/dev/architecture.md) (Chinese): overall architecture and module boundaries.

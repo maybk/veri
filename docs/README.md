@@ -4,9 +4,9 @@
 
 ### 用户指南
 
-- [使用指南](./zh/guide/usage.md)：零密钥提取、多厂商 API Key 配置、常用命令、AI Agent 接入与排查。
+- [使用指南](./zh/guide/usage.md)：零密钥提取、API Key 配置、检索/提取/问答命令速查、AI Agent 接入以及升级、卸载与故障排查。
 - [配置说明](./zh/guide/configuration.md)：配置目录、优先级、TOML 字段、环境变量与安全机制。
-- [检索与提取源说明](./zh/guide/providers.md)：内置适配器能力矩阵、选路模式、提取策略与扩展选项。
+- [服务商与路由说明](./zh/guide/providers.md)：内置服务商能力矩阵、路由模式、提取策略与扩展选项。
 
 ### 开发与维护
 
@@ -18,6 +18,6 @@
 
 ### User Guides
 
-- [Usage Guide](./en/guide/usage.md): zero-key extraction, API key setup, command recipes, AI agent integration, and troubleshooting.
+- [Usage Guide](./en/guide/usage.md): zero-key extraction, API key setup, search/fetch/ask recipes, AI agent integration, upgrades, uninstalling, and troubleshooting.
 - [Configuration Guide](./en/guide/configuration.md): config paths, precedence, TOML fields, environment variables, and security mechanisms.
 - [Providers & Routing Guide](./en/guide/providers.md): built-in adapter matrix, routing modes, fetch strategies, and provider options.

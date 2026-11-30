@@ -35,7 +35,7 @@ func newConfigCmd(rt *runtimeEnv) *cobra.Command {
 
 func newConfigSetCmd(rt *runtimeEnv) *cobra.Command {
 	return &cobra.Command{
-		Use:               "set <key> <value>",
+		Use:               "set <option> <value>",
 		Short:             rt.cat.T("config.set.short"),
 		Long:              rt.cat.T("config.set.long"),
 		Example:           rt.cat.T("config.set.example"),
@@ -43,7 +43,7 @@ func newConfigSetCmd(rt *runtimeEnv) *cobra.Command {
 		Args: func(_ *cobra.Command, args []string) error {
 			switch len(args) {
 			case 0:
-				return core.NewError(core.CodeInvalidArgument, "configuration key is required").
+				return core.NewError(core.CodeInvalidArgument, "configuration option is required").
 					WithI18n("err.missing_config_key", "hint.config_set_usage")
 			case 1:
 				return core.NewError(core.CodeInvalidArgument, "configuration value is required").
@@ -86,7 +86,7 @@ func newConfigSetCmd(rt *runtimeEnv) *cobra.Command {
 func newConfigGetCmd(rt *runtimeEnv) *cobra.Command {
 	var jsonOut bool
 	cmd := &cobra.Command{
-		Use:               "get <key>",
+		Use:               "get <option>",
 		Short:             rt.cat.T("config.get.short"),
 		Example:           rt.cat.T("config.get.example"),
 		ValidArgsFunction: completeConfigKeyArg,
@@ -119,7 +119,7 @@ func newConfigGetCmd(rt *runtimeEnv) *cobra.Command {
 
 func newConfigUnsetCmd(rt *runtimeEnv) *cobra.Command {
 	return &cobra.Command{
-		Use:               "unset <key>",
+		Use:               "unset <option>",
 		Aliases:           []string{"rm", "delete"},
 		Short:             rt.cat.T("config.unset.short"),
 		Example:           rt.cat.T("config.unset.example"),

@@ -89,21 +89,22 @@ winget install maybk.Veri
 ### 升级与卸载
 
 - **升级**：脚本或手动安装执行 `veri update`；包管理器安装请使用对应包管理器升级。
-- **卸载**：支持一键卸载脚本与各包管理器卸载，详见[使用指南 · 卸载](./docs/zh/guide/usage.md#卸载)。
+- **卸载**：支持一键卸载脚本与各包管理器卸载，详见[使用指南](./docs/zh/guide/usage.md#卸载)。
 
 ## 🚀 快速开始
 
 > [!TIP]
-> 网页正文与 GitHub 页面提取**无需任何 API Key，安装后即可直接使用**；只需配置任意一个检索源密钥，即可启用联网搜索与云端增强提取。完整教程、命令配方与常见问题请参阅 **[使用指南](./docs/zh/guide/usage.md)**。
+> 网页与 GitHub 正文提取**无需 API Key，开箱即用**；配置任意一个检索源密钥即可启用联网搜索与云端增强提取；配置问答源密钥并开启 `ask.enabled` 即可启用联网问答。完整教程与常见问题见 **[使用指南](./docs/zh/guide/usage.md)**。
 
 ### 1. 配置 API Key
 
-使用 `veri key set <provider>` 交互式加密保存任意检索源密钥，CLI 与 MCP 服务端自动共享（[支持的厂商与申请入口](./docs/zh/guide/usage.md#支持的厂商与申请入口)）：
+通过 `veri key set <provider>` 交互式加密保存密钥，CLI 与 MCP 自动共享（[支持的厂商](./docs/zh/guide/usage.md#支持的厂商与申请入口)）：
 
 ```bash
-veri key set deepseek   # 可替换为任意厂商标识（如 exa、tavily、tencent_wsa、zhihu）
+veri key set deepseek   # 可替换为任意厂商标识（如 exa、tavily、xai、openai）
 veri key list           # 查看全部可用标识与当前凭据来源
-veri providers          # 查看已启用的检索与提取源
+veri providers          # 查看已启用的服务商
+veri config init        # 生成 config.toml 参考模板（可选）
 veri doctor             # 检查本机配置与网络环境
 ```
 
@@ -128,7 +129,7 @@ veri ask "Go 1.27 有哪些核心新特性？"
 
 ### 3. 接入 MCP 客户端
 
-在支持 MCP 的客户端中注册 `veri mcp`，即可挂载 `web_search` 与 `web_fetch` 工具并复用进程内缓存（可执行 `veri mcp config` 生成配置片段）；本机已保存的密钥会自动生效，无需在 `env` 中重复填写：
+在 MCP 客户端中注册 `veri mcp`（可用 `veri mcp config` 生成配置），即可提供 `web_search`、`web_fetch` 与按需开启的 `web_ask` 工具，自动复用本机密钥：
 
 ```json
 {
@@ -156,7 +157,7 @@ veri ask "Go 1.27 有哪些核心新特性？"
 
 ### 4. 安装 Agent Skill
 
-为支持命令行调用的编码 Agent 提供检索策略与提取配方（可单独配合 CLI，也可与 MCP 搭配使用）。推荐通过 [`npx skills`](https://skills.sh) 为各类 AI Agent 统一全局安装与更新：
+为编码 Agent 提供内置检索、提取与问答指引（可配合 CLI 或 MCP 使用），推荐通过 [`npx skills`](https://skills.sh) 全局安装与更新：
 
 ```bash
 npx skills add maybk/veri -g
@@ -173,11 +174,11 @@ veri skill print     # 输出内置 SKILL.md 原文
 
 ### 🎯 核心功能
 
-- **多源检索与自动回退** - 内置 DeepSeek、Keenable、知乎、Exa、TinyFish、腾讯云联网搜索、Tavily、Brave、Linkup、Parallel 与 Firecrawl 检索源，配置密钥后自动启用；支持故障自动切换、中英文智能选路与多源并发融合去重
-- **网页与 GitHub 正文提取** - 内置 GitHub 结构化读取器与纯 Go 本地提取器，无需密钥即可将普通网页与 GitHub 仓库 / Issue / PR / Discussion / Commit / Release 转为干净的 Markdown；配置云端提取源后可扩展动态网页渲染与 PDF 提取，并支持批量抓取、章节截取与关键词定位
-- **联网问答与来源引用** - 按需开启 `veri ask` 与 MCP `web_ask`，支持 DeepSeek、xAI、OpenAI 与 Anthropic（含兼容中转），支持 `quick` / `deep` 深度并附带编号来源链接
-- **统一过滤语法** - 使用统一参数指定时间范围、站点包含/排除与语言条件，自动抹平各检索源接口差异，也可按需开启严格原生过滤
-- **CLI / MCP / Skill 三合一** - 单个静态二进制同时提供命令行工具、标准 stdio MCP 服务端与 Agent Skill，开箱即用，轻松接入各类 AI Agent
+- **多源检索与自动回退** - 内置 10+ 中英文检索服务，配置密钥即启用；支持故障自动切换、按中英文分路与多源并发融合去重
+- **网页与 GitHub 正文提取** - 内置 GitHub 结构化读取器与纯 Go 本地提取器，无需密钥即可将网页与 GitHub 仓库 / Issue / PR / Release 转为干净 Markdown；配置云端提取源可扩展 JS 渲染与 PDF 提取，支持批量抓取、章节截取与关键词定位
+- **联网问答与来源引用** - 按需开启 `veri ask` 与 MCP `web_ask`，支持 DeepSeek、xAI、OpenAI 与 Anthropic（兼容[第三方中转与网关](./docs/zh/guide/usage.md#接入第三方中转与兼容网关)），提供 `quick` / `deep` 两种模式并附带编号来源链接
+- **统一过滤语法** - 用一套参数指定时间范围、站点包含/排除与语言条件，自动适配各服务商差异，也可按需开启严格模式
+- **CLI / MCP / Skill 三合一** - 单个静态二进制同时提供命令行工具、标准 stdio MCP 服务端与 Agent Skill，开箱即用
 
 ### 🔧 安全与可靠性
 
@@ -207,7 +208,7 @@ main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router 
 
 - [使用指南](./docs/zh/guide/usage.md)
 - [配置说明](./docs/zh/guide/configuration.md)
-- [检索与提取源说明](./docs/zh/guide/providers.md)
+- [服务商与路由说明](./docs/zh/guide/providers.md)
 - [项目架构与目录结构](./docs/zh/dev/architecture.md)
 - [开发与构建](./docs/zh/dev/build.md)
 - [发布指南](./docs/zh/dev/release.md)
@@ -217,7 +218,7 @@ main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router 
 
 1. **合规使用** - 请在遵守当地法律法规、目标站点服务条款及各上游 API 使用协议的前提下使用本工具。
 2. **数据隐私** - 配置文件与 API 密钥仅保存在本机 `~/.config/veri/`，调用时直连已启用的对应上游接口；`veri` 自身无中转服务，也不包含任何遥测或数据收集行为。
-3. **使用风险** - 检索结果与网页正文均来自第三方公开网络，开发者不对外部内容的准确性或调用上游接口产生的费用承担责任。
+3. **使用风险** - 检索结果、网页正文与问答内容均来自第三方公开网络或上游接口，开发者不对外部内容的准确性或调用上游接口产生的费用承担责任。
 
 ---
 

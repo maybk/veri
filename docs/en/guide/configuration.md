@@ -32,24 +32,26 @@ Without `--config`, `veri` uses the first non-empty path in order:
 
 CLI disk cache lives in `~/.cache/veri/` (`%USERPROFILE%\.cache\veri\` on Windows) with precedence `VERI_CACHE_DIR` > `cache.dir` > `XDG_CACHE_HOME/veri` > `~/.cache/veri`; inspect or clear with `veri cache info` / `veri cache clear`.
 
-Common configuration commands (for API key setup and management, see the [Usage Guide](./usage.md#configure-api-keys)):
+Update settings via `veri config set`, or run `veri config init` to edit `config.toml` directly (see the [Usage Guide](./usage.md#configure-api-keys) for API keys):
 
 ```bash
-# Single-field overrides (supports Tab completion; unset fields inherit version defaults)
+# Generate template and locate file (for editing config.toml directly)
+veri config init                               # Generate commented template (mode 0600; --force to overwrite)
+veri config path                               # Print active config file path
+
+# Single-field CLI overrides (supports Tab completion)
 veri config set providers.zhihu_web.search_db realtime        # Update one field
 veri config set search.providers exa,parallel,keenable        # Lists accept comma-separated values or TOML arrays
 veri config set search.providers_global ""                    # Set empty array to disable non-Chinese split chain
 veri config get providers.zhihu_web.search_db                 # Read effective value (add --json for source)
 veri config unset providers.zhihu_web.search_db               # Remove override and restore default
 
-# Inspection and reference template
+# Inspect effective configuration
 veri config show --overrides                   # Show customized fields only (supports --json)
 veri config show                               # Show merged, redacted effective config (supports --json)
-veri config init                               # Generate commented template (mode 0600; --force to overwrite)
-veri config path                               # Print active config file path
 ```
 
-`config.toml` strictly validates syntax and known values, ignoring unknown keys with a warning without blocking execution; `veri config set/get/unset` still reject unknown key names. `veri config set` refuses plaintext `api_key` / `token` values (only `env:VAR_NAME` is allowed); store keys via `veri key set <provider>` or `veri key import`. `veri key import --from-config` encrypts plaintext keys from `config.toml` and strips plaintext lines (restoring template comments or removing sparse lines) while keeping other settings and `env:` references; supports `--dry-run`, `--overwrite`, and `--keep-config`.
+`config.toml` strictly validates syntax and known values, ignoring unknown keys with a warning without blocking execution; `veri config set/get/unset` still reject unknown option names. `veri config set` refuses plaintext `api_key` / `token` values (only `env:VAR_NAME` is allowed); store keys via `veri key set <provider>` or `veri key import`. `veri key import --from-config` encrypts plaintext keys from `config.toml` and strips plaintext lines (restoring template comments or removing sparse lines) while keeping other settings and `env:` references; supports `--dry-run`, `--overwrite`, and `--keep-config`.
 
 ## Core Configuration Fields
 
@@ -157,8 +159,8 @@ Caching is unified under `[cache]`: CLI uses local disk cache; MCP search uses i
 | `PARALLEL_API_KEY` | — | Parallel Search / Extract REST API key |
 | `FIRECRAWL_API_KEY` | — | Firecrawl v2 Scrape / Search API key (optional for self-hosted `base_url`) |
 | `XAI_API_KEY` | — | xAI web & X synthesized answer API key |
-| `OPENAI_API_KEY` | — | OpenAI synthesized answer API key (official or compatible gateways) |
-| `ANTHROPIC_API_KEY` | — | Anthropic synthesized answer API key (official Claude or compatible relays) |
+| `OPENAI_API_KEY` | — | OpenAI synthesized answer API key (official or compatible gateways/relays) |
+| `ANTHROPIC_API_KEY` | — | Anthropic synthesized answer API key (official Claude or third-party relays) |
 | `GITHUB_TOKEN` | `GH_TOKEN` | GitHub REST API token (optional; raises anonymous rate limit) |
 
 ### Runtime and Behavior Overrides

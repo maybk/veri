@@ -23,7 +23,7 @@ main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router 
 | [`internal/urlnorm`](../../../internal/urlnorm/README.md) | URL 规范化、追踪参数剥离与融合去重键生成 | 仅依赖 Go 标准库 |
 | [`internal/textnorm`](../../../internal/textnorm/README.md) | 文本归一化、隐形注入剥离、宽容时间解析、正文质量闸门与内容指纹 | 仅依赖标准库与 `mdscan` |
 | [`internal/mdscan`](../../../internal/mdscan/README.md) | Markdown 围栏代码块状态机与 ATX 标题扫描 | 仅依赖 Go 标准库 |
-| [`internal/config`](../../../internal/config/README.md) | `~/.config/veri/` 配置加载、TOML 严格校验与三级凭据合并 | 全仓仅在此包导入 `BurntSushi/toml` |
+| [`internal/config`](../../../internal/config/README.md) | `~/.config/veri/` 配置加载、TOML 校验与未知键向前兼容诊断、三级凭据合并 | 全仓仅在此包导入 `BurntSushi/toml` |
 | [`internal/render`](../../../internal/render/README.md) | Markdown / JSON / JSONL / URL 列表格式化渲染与不可信内容包裹 | 不依赖界面本地化词表 |
 | [`internal/core`](../../../internal/core/README.md) | 核心领域实体、输出信封、正交接口、微单位成本、时间窗与标准错误码 | 仅依赖标准库、`spec` 与 `textnorm` |
 | [`internal/spec`](../../../internal/spec/README.md) | 应用身份标识、内置 Provider 注册表、扩展选项键与跨包默认边界常量 | 仅依赖 Go 标准库 |
@@ -67,7 +67,7 @@ veri/
 │   │   ├── firecrawl/         # Firecrawl v2 Scrape & Search 适配器
 │   │   ├── xai/               # xAI Responses API（web_search / x_search）联网问答适配器
 │   │   ├── openai/            # OpenAI Responses / Chat Completions 双协议联网问答适配器（官方与兼容网关）
-│   │   ├── anthropic/         # Anthropic Messages API 通用联网问答适配器（官方与兼容中转）
+│   │   ├── anthropic/         # Anthropic Messages API 通用联网问答适配器（官方与第三方中转）
 │   │   ├── github/            # GitHub REST API 结构化读取适配器
 │   │   ├── local/             # 本地纯 Go 网页提取与正文质量闸门
 │   │   └── providertest/      # 离线契约断言与手动联调测试套件

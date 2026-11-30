@@ -67,7 +67,7 @@ Pass provider-specific parameters per call via CLI `-o key=value` (fetch also su
 | `parallel.mode` | `parallel_mode` | `parallel` (search) | `turbo` (EN/JA only, no path prefix), `fast` (default), `basic`, `advanced` |
 | `parallel.location` | `parallel_location` | `parallel` (search) | 2-letter ISO country code (e.g. `us`, `gb`, `jp`, `cn`) |
 | `firecrawl.category` | `firecrawl_category` | `firecrawl` (search) | `research`, `pdf`, `developer`, `gov` (`developer` and `gov` cannot combine with other categories) |
-| `fresh` | CLI `--fresh` | `tinyfish` / `exa` / `keenable` / `parallel` / `firecrawl` / CLI & MCP cache (fetch) | `true` / `1`: bypass CLI/MCP and upstream caches for a live fetch and refresh local cache |
+| `fresh` | CLI `--fresh` | `tinyfish` / `exa` / `keenable` / `parallel` / `firecrawl` / CLI & MCP cache (fetch) | `true` / `1`: bypass local and upstream caches for a live fetch and refresh the local cache |
 | `tavily.extract_depth` | `tavily_extract_depth` | `tavily` (fetch) | `basic`, `advanced` (auto-escalates to `advanced` on anti-bot or JS challenge pages unless explicitly set) |
 | `tinyfish.ttl` | `tinyfish_ttl` | `tinyfish` (fetch) | Non-negative integer seconds; `0` forces live rendered fetch |
 | `exa.max_age_hours` | `exa_max_age_hours` | `exa` (fetch) | Integer `-1`–`720` hours; `0` forces live fetch, `-1` reads index cache only |

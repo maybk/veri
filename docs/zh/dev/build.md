@@ -97,7 +97,7 @@ task package:all
 1. **版本与常量真源**：版本号维护在 `build/config.yml` 的 `info.version`；跨包共享规格归口 `internal/spec/{app,registry,options,defaults}.go`，包私有常量置于本包 `defaults.go`。
 2. **分层与文件预算**：遵守 `AGENTS.md` 导入方向，禁用 `init()` 隐式注册，适配器在 `internal/app/registry.go` 显式装配；根目录 `*.go` 及 `clikit/`、`internal/` 下手写 Go 源码 `<= 500` 行、`*_test.go` `<= 800` 行（豁免 `// Code generated ... DO NOT EDIT.` 与 `testdata/`），超限时同包按职责拆分，禁止拆包、加无意义 `interface`、删注释或压行。
 3. **测试与平台命名**：测试按领域场景命名（如 `fusion_test.go`、`cache_test.go`、`ssrf_test.go`、`gate_test.go`），大夹具入 `testdata/`，禁止 `extra`、`misc`、`*_split`、`*_partN`、`*_N` 等无语义或序号拆分命名（含平台后缀）；平台实现采用 `<role>_{darwin,linux,windows,other}.go`。
-4. **新增 Provider**：在 `internal/provider/<name>/` 提供 `doc.go`、`defaults.go`、`provider.go`、`wire.go`、`errors.go`、`search.go` / `fetch.go`、`provider_test.go`、`README.md`，并在 `testdata/` 附至少 3 份合法 RFC 8259 JSON 脱敏样本与 `testdata/README.md`，最后在 `internal/spec/registry.go`、`internal/config` 与 `internal/app/registry.go` 注册。
+4. **新增 Provider**：在 `internal/provider/<name>/` 提供 `doc.go`、`defaults.go`、`provider.go`、`wire.go`、`errors.go`、`search.go` / `fetch.go` / `ask.go`、`provider_test.go`、`README.md`，并在 `testdata/` 附至少 3 份合法 RFC 8259 JSON 脱敏样本与 `testdata/README.md`，最后在 `internal/spec/registry.go`、`internal/config` 与 `internal/app/registry.go` 注册。
 5. **双轨语言契约**：终端文案维护在 `internal/cli/locales/{zh-CN,en-US}.json`（键与占位符严格对称）；MCP 描述、`--json` 字段与 `skills/veri/SKILL.md` 固定英文。
 
 ## 发布

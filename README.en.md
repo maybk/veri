@@ -89,21 +89,22 @@ Prebuilt archives and `SHA256SUMS.txt` are available on [GitHub Releases](https:
 ### Upgrade & Uninstall
 
 - **Upgrade**: run `veri update` for script or manual installs, or use your package manager.
-- **Uninstall**: covers uninstall scripts and package managers; see [Usage Guide · Uninstalling](./docs/en/guide/usage.md#uninstalling).
+- **Uninstall**: supports uninstall scripts and package managers; see the [Usage Guide](./docs/en/guide/usage.md#uninstalling).
 
 ## 🚀 Quick Start
 
 > [!TIP]
-> Web page and GitHub extraction works **out of the box with no API keys**; configuring any single search provider key unlocks web search and cloud extraction. For full walkthroughs, command recipes, and troubleshooting, see the **[Usage Guide](./docs/en/guide/usage.md)**.
+> Web and GitHub extraction works **out of the box with no API keys**; any single search key unlocks web search and cloud extraction, and configuring an answer key with `ask.enabled` unlocks cited Q&A. For full walkthroughs and troubleshooting, see the **[Usage Guide](./docs/en/guide/usage.md)**.
 
 ### 1. Configure API Keys
 
-Save any search provider key interactively with `veri key set <provider>`; encrypted credentials are shared automatically between the CLI and MCP server ([supported providers and signup portals](./docs/en/guide/usage.md#supported-providers-and-signup-portals)):
+Save keys interactively with `veri key set <provider>` — encrypted locally and shared by CLI and MCP ([supported providers](./docs/en/guide/usage.md#supported-providers-and-signup-portals)):
 
 ```bash
-veri key set exa        # Replace with any provider ID (e.g. tavily, parallel, brave, deepseek)
+veri key set exa        # Replace with any provider ID (e.g. tavily, deepseek, xai, openai)
 veri key list           # List all supported provider IDs and credential sources
-veri providers          # Inspect enabled search and fetch providers
+veri providers          # Inspect enabled providers
+veri config init        # Generate a commented config.toml template (optional)
 veri doctor             # Verify local configuration and network health
 ```
 
@@ -128,7 +129,7 @@ veri ask "What is new in Go 1.27?"
 
 ### 3. MCP Server Integration
 
-Register `veri mcp` in an MCP-capable client to expose `web_search` and `web_fetch` tools with shared in-process caching (run `veri mcp config` to generate the JSON snippet); keys stored locally take effect automatically with no need to duplicate `env`:
+Register `veri mcp` in your MCP client (or generate the snippet via `veri mcp config`) to expose `web_search`, `web_fetch`, and opt-in `web_ask`, automatically using your local keys:
 
 ```json
 {
@@ -156,7 +157,7 @@ Without a global install, you can also run it directly via `npx`:
 
 ### 4. Agent Skill Installation
 
-Provides routing strategies and extraction recipes for CLI-capable coding agents (usable standalone with the CLI or alongside MCP). Recommended via [`npx skills`](https://skills.sh) for unified global installation and updates across agents:
+Ships built-in search, extraction, and Q&A playbooks for coding agents (works with CLI or MCP). Install and update globally via [`npx skills`](https://skills.sh):
 
 ```bash
 npx skills add maybk/veri -g
@@ -173,11 +174,11 @@ veri skill print     # Print the embedded SKILL.md
 
 ### 🎯 Core Capabilities
 
-- **Multi-Provider Search & Fallback** - Built-in support for DeepSeek, Keenable, Zhihu, Exa, TinyFish, Tencent WSA, Tavily, Brave, Linkup, Parallel, and Firecrawl, enabled automatically from configured keys; supports automatic failover, language-aware routing, and concurrent fusion deduplication
-- **Clean Web & GitHub Extraction** - Built-in structured GitHub reader and pure-Go local extractor turn web pages and GitHub repos / issues / PRs / discussions / commits / releases into clean Markdown with zero keys; configured cloud extractors add dynamic rendering and PDF support, plus batch fetching, section slicing, and keyword matching
-- **Web-Grounded Answers & Citations** - Opt-in `veri ask` and MCP `web_ask` across DeepSeek, xAI, OpenAI, and Anthropic (official or compatible relays), with `quick` / `deep` depths and numbered source citations
+- **Multi-Provider Search & Failover** - Built-in support for 10+ general and domain search providers, activated from configured keys with automatic failover, language-aware routing, and concurrent fusion deduplication
+- **Clean Web & GitHub Extraction** - Built-in structured GitHub reader and pure-Go local extractor convert web pages and GitHub repos / issues / PRs / releases into clean Markdown with zero keys; cloud extractors add JS rendering and PDF support, plus batch fetching, section slicing, and keyword matching
+- **Web-Grounded Answers & Citations** - Opt-in `veri ask` and MCP `web_ask` for DeepSeek, xAI, OpenAI, and Anthropic (official APIs or [compatible relays](./docs/en/guide/usage.md#using-third-party-relays-and-gateways)), offering `quick` / `deep` depths with numbered source citations
 - **Unified Filter Syntax** - One consistent set of flags for time windows, site allow/block lists, and language filters across providers, with strict native enforcement when needed
-- **CLI / MCP / Skill in One Binary** - One static executable delivers an interactive/scriptable CLI, a standard stdio MCP server, and Agent Skill integration for AI agents
+- **CLI / MCP / Skill in One Binary** - One static executable delivers an interactive/scriptable CLI, a standard stdio MCP server, and Agent Skill integration
 
 ### 🔧 Security & Reliability
 
@@ -196,7 +197,7 @@ veri skill print     # Print the embedded SKILL.md
 
 - **Go 1.27+** - Pure-Go static binary with zero runtime dependencies
 - **`modelcontextprotocol/go-sdk`** - Official MCP stdio server and structured input/output schemas
-- **`spf13/cobra` + `BurntSushi/toml`** - CLI command routing and strict TOML configuration decoding
+- **`spf13/cobra` + `BurntSushi/toml`** - CLI command routing and TOML configuration validation
 - **`go-readability` + `x/net/html`** - Pure-Go local main-content extraction and compact Markdown conversion
 
 ```text
@@ -217,7 +218,7 @@ main.go -> internal/cli | internal/mcpserver -> internal/app -> internal/router 
 
 1. **Compliance** - Use this tool in accordance with applicable laws, target website terms of service, and upstream API policies.
 2. **Privacy** - Configuration files and API keys stay in `~/.config/veri/` on your local machine; requests and credentials go directly to enabled upstream providers, with no relay servers or telemetry.
-3. **Liability** - Search results and extracted web pages originate from third-party sources; the authors assume no liability for external content accuracy or upstream API charges.
+3. **Liability** - Search results, extracted web pages, and synthesized answers originate from third-party sources and upstream APIs; the authors assume no liability for external content accuracy or upstream charges.
 
 ---
 

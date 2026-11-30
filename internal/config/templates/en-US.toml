@@ -1,6 +1,6 @@
 # veri configuration reference template. All options are commented out by default; omitted options automatically follow upgrades.
 # Store API keys via `veri key set <provider>` or environment variables.
-# For single changes, run `veri config set <key> <value>` or uncomment specific lines below.
+# For single changes, run `veri config set <option> <value>` or uncomment specific lines below.
 
 # [ui]
 # lang = "auto"                           # auto | zh | en
