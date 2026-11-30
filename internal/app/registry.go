@@ -53,6 +53,15 @@ var factories = []Factory{
 	buildLocal,
 }
 
+// searchFetchOnly 仅暴露 core.Searcher 与 core.Fetcher，屏蔽 core.Answerer（用于按需关闭多角色 Provider 的问答能力）。
+type searchFetchOnly struct {
+	core.Searcher
+	core.Fetcher
+}
+
+func (s searchFetchOnly) Name() string                    { return s.Searcher.Name() }
+func (s searchFetchOnly) Capabilities() core.Capabilities { return s.Searcher.Capabilities() }
+
 func formatProviderTimeout(searchTimeout, fetchTimeout time.Duration) string {
 	switch {
 	case searchTimeout > 0 && fetchTimeout > 0 && fetchTimeout != searchTimeout:

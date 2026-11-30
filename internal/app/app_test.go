@@ -102,7 +102,7 @@ func TestProviderStatusTimeoutAndDetailsWhenAllEnabled(t *testing.T) {
 		spec.ProviderLocal:      "10s",
 	}
 	wantDetails := map[string]string{
-		spec.ProviderDeepSeek:   "concurrency=4, ask_conc=2, deep_effort=high",
+		spec.ProviderDeepSeek:   "concurrency=4, ask=off",
 		spec.ProviderKeenable:   "mode=pro",
 		spec.ProviderZhihuWeb:   "db=all",
 		spec.ProviderZhihu:      "zhihu.com",
@@ -130,8 +130,11 @@ func TestProviderStatusTimeoutAndDetailsWhenAllEnabled(t *testing.T) {
 		if st.Details != wantDetails[st.Name] {
 			t.Errorf("provider %q Details = %q, want %q", st.Name, st.Details, wantDetails[st.Name])
 		}
+		if st.Name == spec.ProviderDeepSeek && st.Role != "search,fetch" {
+			t.Errorf("deepseek default Role = %q, want %q", st.Role, "search,fetch")
+		}
 	}
-	wantAskOrder := []string{spec.ProviderDeepSeek, spec.ProviderXAI, spec.ProviderOpenAI, spec.ProviderAnthropic}
+	wantAskOrder := []string{spec.ProviderXAI, spec.ProviderOpenAI, spec.ProviderAnthropic}
 	if got := application.EnabledAnswerers(); !slices.Equal(got, wantAskOrder) {
 		t.Fatalf("EnabledAnswerers() = %v, want %v", got, wantAskOrder)
 	}

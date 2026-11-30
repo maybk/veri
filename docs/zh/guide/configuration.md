@@ -131,7 +131,7 @@ veri config show                               # 查看合并并脱敏后的生�
 | `providers.<name>.timeout` / `fetch_timeout` | 各源默认 | 单次上游搜索/提取超时（搜索默认 `10s`；提取 `deepseek` 默认 `10s`、`firecrawl` 默认 `45s`，其余云端提取源默认 `25s`） |
 | `providers.<name>.concurrency` | `4`（`firecrawl` 为 `2`） | 进程内对该上游的最大并发请求数 |
 | `providers.<name>.ask_concurrency` | `2` | 问答源独立并发上限（与 `search` / `fetch` 隔离） |
-| `providers.deepseek.ask_model` / `deep_effort` | `""` / `"high"` | 覆写 DeepSeek 问答模型与 `deep` 推理档位（`low` / `high` / `max`） |
+| `providers.deepseek.ask_enabled` / `ask_model` / `deep_effort` | `false` / `""` / `"high"` | DeepSeek 问答开关（默认关闭，仅搜索与提取）、模型覆写与 `deep` 推理档位（`low` / `high` / `max`） |
 | `providers.xai.sources` / `quick_model` / `deep_model` | `["web", "x"]` / `""` / `""` | xAI 默认渠道（`web` / `x`；传 `-s` 仅启用 `web`，传 `xai.handles` 仅启用 `x`）及模型覆写 |
 | `providers.<name>.custom_headers` | `{}` | `xai` / `openai` / `anthropic` 附加请求头，支持 `vault:<name>`（推荐）、`env:VAR` 或明文；禁止覆写保留头与鉴权头 |
 | `providers.openai.wire_api` / `auth_header` / `web_search_tool` | `"responses"` / `"authorization"` / `"web_search"` | OpenAI 协议（`responses` / `chat_completions`）、鉴权头（`authorization` / `api-key` / `x-api-key`）与搜索工具（`web_search` / `web_search_preview` / `none`） |

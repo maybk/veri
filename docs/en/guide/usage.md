@@ -49,7 +49,7 @@ veri doctor --live --yes
 
 | Provider ID | Capabilities | Free Tier | Portal |
 | --- | --- | --- | --- |
-| `deepseek` | Search, Fetch, Ask | Paid (search/fetch ¥5 / 1k; ask billed per token) | [DeepSeek Platform](https://platform.deepseek.com/api_keys) |
+| `deepseek` | Search, Fetch, Ask (off by default) | Paid (search/fetch ¥5 / 1k; ask billed per token) | [DeepSeek Platform](https://platform.deepseek.com/api_keys) |
 | `keenable` | Search, Fetch | 100k / month (no card) | [Keenable Console](https://app.keenable.ai/console/api-keys) |
 | `zhihu` | Search | ~5k / day verified (2 separate pools) | [Zhihu Developer Portal](https://developer.zhihu.com/profile) |
 | `exa` | Search, Fetch | $10 / month + $10 signup (no card) | [Exa Dashboard](https://dashboard.exa.ai/api-keys) |
@@ -106,7 +106,7 @@ veri doctor --live --yes
 
 - **Zero-cost, no-card starter**: `keenable` + `exa` + `tavily` + `parallel` for English search and extraction (add `linkup` with a work email, and `firecrawl` or self-hosted Firecrawl for heavy anti-bot sites); for Chinese search, pair `keenable` + `zhihu` + `tencent_wsa` (2,000/month).
 - **Low-cost, high-quality workhorse**: `parallel` (`fast` search and Extract at $1 / 1,000) + `exa` for English; `deepseek` (fast, low-cost, no charge on failures/empty results) + `zhihu` (one key unlocks both `zhihu` and `zhihu_web`) for Chinese.
-- **Cited Q&A (opt-in)**: `deepseek` for fast, low-cost Chinese/English Q&A; `xai` for combined web and real-time X posts; or `xai`, `openai`, and `anthropic` with custom `base_url` for third-party relays and gateways.
+- **Cited Q&A (opt-in)**: use `xai` (web + X posts), or connect `xai` / `openai` / `anthropic` to third-party relays; official `deepseek` Q&A requires `providers.deepseek.ask_enabled`.
 - **Privacy-sensitive workflows**: `keenable` retains queries/results by default and `parallel` standard terms allow de-identified training use; disable either on demand with `veri config set providers.keenable.enabled false` or switch providers.
 
 ### Advanced Key Management
@@ -215,7 +215,7 @@ veri ask "What is new in Go 1.27?"
 
 # Deep reasoning and multi-step research (higher latency and token usage; single-provider -o auto-routes without -p)
 veri ask --depth deep "Compare MCP and A2A protocol designs"
-veri ask --depth deep -o deepseek.effort=max "Analyze Go 1.27 allocator improvements"
+veri ask --depth deep -o openai.effort=high "Analyze Go 1.27 allocator improvements"
 
 # Domain and freshness filters (native when supported; otherwise prompt constraints + citation audit)
 veri ask -s go.dev -t 30d --json "Recent Go security fixes"

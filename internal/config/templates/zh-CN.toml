@@ -84,6 +84,7 @@
 # timeout = "10s"
 # fetch_timeout = "10s"
 # concurrency = 4
+# ask_enabled = false                     # 联网问答开关（默认关闭，仅搜索与提取）
 # ask_concurrency = 2                     # ask 独立并发上限（与 search/fetch 隔离）
 ## ask_model = "deepseek-flash"           # 可选：覆写联网问答模型名（留空跟随内置默认）
 # deep_effort = "high"                    # deep 模式推理档位：low | high | max

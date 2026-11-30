@@ -84,6 +84,7 @@
 # timeout = "10s"
 # fetch_timeout = "10s"
 # concurrency = 4
+# ask_enabled = false                     # enable DeepSeek Q&A (off by default; search/fetch only)
 # ask_concurrency = 2                     # isolated concurrency cap for ask (separate from search/fetch)
 ## ask_model = "deepseek-flash"           # optional: override answer model (empty follows built-in default)
 # deep_effort = "high"                    # reasoning effort for deep depth: low | high | max

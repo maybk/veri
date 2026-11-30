@@ -131,7 +131,7 @@ Caching is unified under `[cache]`: CLI uses local disk cache; MCP search uses i
 | `providers.<name>.timeout` / `fetch_timeout` | Per-provider | Upstream search/fetch timeout (search default `10s`; fetch default `10s` for `deepseek`, `45s` for `firecrawl`, `25s` for other cloud extractors) |
 | `providers.<name>.concurrency` | `4` (`2` for `firecrawl`) | Max in-process concurrent requests per upstream |
 | `providers.<name>.ask_concurrency` | `2` | Isolated concurrency cap for answer providers (separate from `search` / `fetch`) |
-| `providers.deepseek.ask_model` / `deep_effort` | `""` / `"high"` | Optional DeepSeek answer model override and `deep` reasoning effort (`low` / `high` / `max`) |
+| `providers.deepseek.ask_enabled` / `ask_model` / `deep_effort` | `false` / `""` / `"high"` | DeepSeek Q&A switch (off by default; search/fetch only), model override, and `deep` effort (`low` / `high` / `max`) |
 | `providers.xai.sources` / `quick_model` / `deep_model` | `["web", "x"]` / `""` / `""` | Default xAI channels (`web` / `x`; narrows to `web` on `-s`, to `x` on `xai.handles`) and model overrides |
 | `providers.<name>.custom_headers` | `{}` | Extra gateway headers for `xai` / `openai` / `anthropic`; supports `vault:<name>` (recommended), `env:VAR`, or plaintext; blocks reserved and auth headers |
 | `providers.openai.wire_api` / `auth_header` / `web_search_tool` | `"responses"` / `"authorization"` / `"web_search"` | OpenAI protocol (`responses` / `chat_completions`), auth header (`authorization` / `api-key` / `x-api-key`), and search tool (`web_search` / `web_search_preview` / `none`) |

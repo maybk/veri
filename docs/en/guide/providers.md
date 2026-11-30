@@ -8,7 +8,7 @@
 
 | Provider (`name`) | Role | Default Endpoint | Credential Env Vars | Key Technical Traits |
 | --- | --- | --- | --- | --- |
-| `deepseek` | `search`, `fetch`, `ask` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | `/v1/tools/search`, `/v1/tools/fetch`, and `/chat/completions` (streaming synthesized answers); search supports `site:`, `-site:`, `after:`, and `before:` (128 char limit); answer mode supports `quick` / `deep` depths and citation publication dates |
+| `deepseek` | `search`, `fetch`, `ask` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | `/v1/tools/search`, `/v1/tools/fetch`, and `/chat/completions` (Q&A off by default; enable `providers.deepseek.ask_enabled`); search supports `site:`, `-site:`, `after:`, and `before:` (128 char limit); Q&A supports `quick` / `deep` depths and citation publication dates |
 | `keenable` | `search`, `fetch` | `https://api.keenable.ai` | `KEENABLE_API_KEY` | `/v1/search` (synthesis cards off by default) and `GET /v1/fetch` (supports `--fresh`); domain filters and publish time windows; default policy retains queries and results |
 | `zhihu` | `search` | `https://developer.zhihu.com` | `ZHIHU_API_KEY`<br>`ZHIHU_ACCESS_SECRET` | Zhihu site Q&A and articles (`zhihu_search`, max 10 items, `zhihu.com` only); supports vote/comment/time sort, prioritized on `-s zhihu.com`, auto-skipped for non-Zhihu site filters |
 | `zhihu_web` | `search` | `https://developer.zhihu.com` | Shared `ZHIHU_API_KEY`<br>`ZHIHU_ACCESS_SECRET` | Zhihu Open Platform Chinese web search (`global_search`, max 20 items); index database switching, time filtering, and highlight/UTM cleanup; shares key with `zhihu` with separate quota |

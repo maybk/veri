@@ -65,8 +65,24 @@ func noSearchProviderError() *core.Error {
 
 func noAnswerProviderError() *core.Error {
 	return core.NewError(core.CodeNoProvider, "no answer provider is enabled").
-		WithHint("Configure an answer provider via `veri key set <provider>` (e.g. deepseek, xai, openai, anthropic), or set its API key environment variable.").
+		WithHint("Run `veri key set <provider>` (xai, openai, anthropic) or set its API key environment variable.").
 		WithI18n("err.no_answer_provider", "hint.no_answer_provider")
+}
+
+func noAnswerProviderWithOptInError(name string) *core.Error {
+	canon := canonicalProviderKey(name)
+	return core.NewError(core.CodeNoProvider, "no answer provider is enabled").
+		WithHint(fmt.Sprintf("Run `veri key set <provider>` (xai, openai, anthropic), or `veri config set providers.%s.ask_enabled true` to enable %s Q&A.", canon, canon)).
+		WithI18n("err.no_answer_provider", "hint.no_answer_provider_opt_in").
+		WithParam("provider", canon)
+}
+
+func answerOptInDisabledError(name string) *core.Error {
+	canon := canonicalProviderKey(name)
+	return core.NewError(core.CodeNotEnabled, fmt.Sprintf("ask is disabled for %q", canon)).
+		WithHint(fmt.Sprintf("Run `veri config set providers.%s.ask_enabled true`, or use xai, openai, or anthropic.", canon)).
+		WithI18n("err.answer_provider_opt_in_disabled", "hint.answer_provider_opt_in_disabled").
+		WithParam("provider", canon)
 }
 
 func noFetchProviderError(strategy core.FetchStrategy) *core.Error {

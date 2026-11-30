@@ -79,6 +79,7 @@ func Default() Config {
 				Timeout:        Duration{spec.DefaultProviderSearchTimeout},
 				FetchTimeout:   Duration{spec.DefaultDeepSeekFetchTimeout},
 				Concurrency:    spec.DefaultProviderConcurrency,
+				AskEnabled:     false,
 				AskConcurrency: spec.DefaultAnswerConcurrency,
 				DeepEffort:     spec.DeepSeekEffortHigh,
 				Weight:         1.0,

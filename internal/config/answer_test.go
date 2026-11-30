@@ -36,6 +36,9 @@ func TestAnswerConfigDefaultsAndKeys(t *testing.T) {
 	if cfg.MCP.AskMaxChars != spec.DefaultMCPAskMaxChars {
 		t.Fatalf("MCP.AskMaxChars = %d, want %d", cfg.MCP.AskMaxChars, spec.DefaultMCPAskMaxChars)
 	}
+	if cfg.Providers.DeepSeek.AskEnabled {
+		t.Fatal("DeepSeek.AskEnabled should default false")
+	}
 	if cfg.Providers.DeepSeek.AskConcurrency != spec.DefaultAnswerConcurrency {
 		t.Fatalf("DeepSeek.AskConcurrency = %d, want %d", cfg.Providers.DeepSeek.AskConcurrency, spec.DefaultAnswerConcurrency)
 	}
@@ -51,7 +54,7 @@ func TestAnswerConfigDefaultsAndKeys(t *testing.T) {
 	if !ok || !slices.Equal(effortKey.EnumValues, []string{"low", "high", "max"}) {
 		t.Fatalf("providers.deepseek.deep_effort key = %+v (ok=%v)", effortKey, ok)
 	}
-	for _, k := range []string{"ask.enabled", "ask.cli.enabled", "ask.mcp.enabled"} {
+	for _, k := range []string{"ask.enabled", "ask.cli.enabled", "ask.mcp.enabled", "providers.deepseek.ask_enabled"} {
 		info, found := LookupKey(k)
 		if !found || info.Type != TypeBool {
 			t.Fatalf("%s key = %+v (ok=%v)", k, info, found)
@@ -179,6 +182,9 @@ func TestAnswerConfigSetAndUnset(t *testing.T) {
 	if _, err := SetValue(p, "ask.providers", "deepseek", noEnv); err != nil {
 		t.Fatalf("SetValue ask.providers: %v", err)
 	}
+	if _, err := SetValue(p, "providers.deepseek.ask_enabled", "true", noEnv); err != nil {
+		t.Fatalf("SetValue ask_enabled: %v", err)
+	}
 	if _, err := SetValue(p, "providers.deepseek.deep_effort", "max", noEnv); err != nil {
 		t.Fatalf("SetValue deep_effort: %v", err)
 	}
@@ -203,7 +209,7 @@ func TestAnswerConfigSetAndUnset(t *testing.T) {
 	if loaded.Config.Ask.Depth != "deep" || loaded.Config.Ask.Timeout.Duration != 90*time.Second {
 		t.Fatalf("loaded ask = %+v", loaded.Config.Ask)
 	}
-	if loaded.Config.Providers.DeepSeek.DeepEffort != "max" || loaded.Config.Providers.DeepSeek.AskConcurrency != 3 || loaded.Config.Providers.DeepSeek.AskModel != "deepseek-flash" {
+	if !loaded.Config.Providers.DeepSeek.AskEnabled || loaded.Config.Providers.DeepSeek.DeepEffort != "max" || loaded.Config.Providers.DeepSeek.AskConcurrency != 3 || loaded.Config.Providers.DeepSeek.AskModel != "deepseek-flash" {
 		t.Fatalf("loaded deepseek = %+v", loaded.Config.Providers.DeepSeek)
 	}
 	gotMCPInherited, err := GetValue(loaded, "ask.mcp.enabled")

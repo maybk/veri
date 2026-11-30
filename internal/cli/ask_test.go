@@ -41,7 +41,7 @@ func TestAskCommandEndToEnd(t *testing.T) {
 	defer srv.Close()
 
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(cfgPath, []byte("[ask]\nenabled = true\n[providers.deepseek]\nbase_url = \""+srv.URL+"\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(cfgPath, []byte("[ask]\nenabled = true\n[providers.deepseek]\nbase_url = \""+srv.URL+"\"\nask_enabled = true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	envFn := func(k string) string {
@@ -190,8 +190,8 @@ func TestAskCommandEndToEnd(t *testing.T) {
 			}
 			return ""
 		})
-	if code != clikit.ExitConfig || !strings.Contains(errBuf.String(), "当前没有已启用的问答源") || !strings.Contains(errBuf.String(), "xai") || strings.Contains(errBuf.String(), "keenable") {
-		t.Fatalf("expected localized answer-specific no_provider error: code=%d stderr=%s", code, errBuf.String())
+	if code != clikit.ExitConfig || !strings.Contains(errBuf.String(), "当前没有已启用的问答源") || !strings.Contains(errBuf.String(), "xai") || strings.Contains(errBuf.String(), "keenable") || strings.Contains(errBuf.String(), "ask_enabled") {
+		t.Fatalf("expected localized answer-specific no_provider error without deepseek opt-in noise: code=%d stderr=%s", code, errBuf.String())
 	}
 
 	out.Reset()
@@ -201,6 +201,23 @@ func TestAskCommandEndToEnd(t *testing.T) {
 		nil, BuildInfo{Version: "0.3.0-test"}, strings.NewReader(""), &out, &errBuf, envFn)
 	if code != clikit.ExitConfig || !strings.Contains(errBuf.String(), "veri key set xai") || strings.Contains(errBuf.String(), "inferred from option") {
 		t.Fatalf("expected localized inferred disabled error: code=%d stderr=%s", code, errBuf.String())
+	}
+
+	// 9. deepseek 默认关闭问答（ask_enabled=false）时，显式 -p deepseek 或 -o deepseek.effort 给出精准开启指引而非误导去配 Key。
+	dsAskOffCfg := filepath.Join(t.TempDir(), "ds-ask-off.toml")
+	if err := os.WriteFile(dsAskOffCfg, []byte("[ask]\nenabled = true\n[providers.deepseek]\nbase_url = \""+srv.URL+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"--config", dsAskOffCfg, "--ui-lang", "zh", "ask", "-p", "deepseek", "测试问题"},
+		{"--config", dsAskOffCfg, "--ui-lang", "zh", "ask", "-o", "deepseek.effort=max", "测试问题"},
+	} {
+		out.Reset()
+		errBuf.Reset()
+		code = ExecuteContext(context.Background(), args, nil, BuildInfo{Version: "0.3.0-test"}, strings.NewReader(""), &out, &errBuf, envFn)
+		if code != clikit.ExitConfig || !strings.Contains(errBuf.String(), "providers.deepseek.ask_enabled true") || strings.Contains(errBuf.String(), "veri key set deepseek") {
+			t.Fatalf("args=%v: expected deepseek opt-in hint without key hint, code=%d stderr=%s", args, code, errBuf.String())
+		}
 	}
 }
 
@@ -237,24 +254,40 @@ func TestDoctorTieredReadinessCombinations(t *testing.T) {
 			env:      map[string]string{spec.EnvBraveAPIKey: "brv-doc-test"},
 			wantCode: clikit.ExitOK,
 			wantOut:  []string{"Ask chain (CLI: off, MCP: off): none", "All checks passed (1 searchers, 2 fetchers, 0 answerers enabled)."},
-			forbid:   []string{"veri config set ask.enabled true", "veri config set ask.mcp.enabled true", "no answer provider API key is configured"},
+			forbid:   []string{"veri config set ask.enabled true", "veri config set ask.mcp.enabled true", "no answer provider is configured", "ask_enabled"},
+		},
+		{
+			name:     "deepseek_default_search_only_no_ask_noise",
+			env:      map[string]string{spec.EnvDeepSeekAPIKey: "sk-ds-doc-test"},
+			wantCode: clikit.ExitOK,
+			wantOut:  []string{"Ask chain (CLI: off, MCP: off): none", "concurrency=4, ask=off", "All checks passed (1 searchers, 3 fetchers, 0 answerers enabled)."},
+			forbid:   []string{"veri config set ask.enabled true", "veri config set ask.mcp.enabled true"},
+		},
+		{
+			name:     "deepseek_default_ask_on_hints_opt_in",
+			tomlCfg:  "[ask]\nenabled = true\n",
+			env:      map[string]string{spec.EnvDeepSeekAPIKey: "sk-ds-doc-test"},
+			wantCode: clikit.ExitOK,
+			wantOut:  []string{"Ask chain (CLI: on, MCP: on): none", "providers.deepseek.ask_enabled true", "All checks passed (1 searchers, 3 fetchers, 0 answerers enabled)."},
 		},
 		{
 			name:     "one_searcher_zero_answerers_ask_on_hints_answer_key",
 			tomlCfg:  "[ask]\nenabled = true\n",
 			env:      map[string]string{spec.EnvBraveAPIKey: "brv-doc-test"},
 			wantCode: clikit.ExitOK,
-			wantOut:  []string{"Ask chain (CLI: on, MCP: on): none", "no answer provider API key is configured", "All checks passed (1 searchers, 2 fetchers, 0 answerers enabled)."},
+			wantOut:  []string{"Ask chain (CLI: on, MCP: on): none", "no answer provider is configured", "All checks passed (1 searchers, 2 fetchers, 0 answerers enabled)."},
+			forbid:   []string{"providers.deepseek.ask_enabled"},
 		},
 		{
 			name:     "one_searcher_one_answerer_default_off_ok_exits_0",
+			tomlCfg:  "[providers.deepseek]\nask_enabled = true\n",
 			env:      map[string]string{spec.EnvDeepSeekAPIKey: "sk-ds-doc-test"},
 			wantCode: clikit.ExitOK,
 			wantOut:  []string{"Ask chain (CLI: off, MCP: off): deepseek", "veri config set ask.enabled true", "All checks passed (1 searchers, 3 fetchers, 1 answerers enabled)."},
 		},
 		{
 			name:     "one_searcher_one_answerer_mcp_only_hints_cli",
-			tomlCfg:  "[ask.mcp]\nenabled = true\n",
+			tomlCfg:  "[ask.mcp]\nenabled = true\n[providers.deepseek]\nask_enabled = true\n",
 			env:      map[string]string{spec.EnvDeepSeekAPIKey: "sk-ds-doc-test"},
 			wantCode: clikit.ExitOK,
 			wantOut:  []string{"Ask chain (CLI: off, MCP: on): deepseek", "veri config set ask.cli.enabled true", "All checks passed (1 searchers, 3 fetchers, 1 answerers enabled)."},
@@ -293,7 +326,7 @@ func TestDoctorTieredReadinessCombinations(t *testing.T) {
 
 	// 当 ask.enabled = true 时 doctor 同时展示 CLI/MCP 开启、不再输出未开启提示，且 JSON 中 ask_cli_enabled 与 ask_mcp_enabled 均为 true。
 	cfgAskOn := filepath.Join(t.TempDir(), "config.toml")
-	if err := os.WriteFile(cfgAskOn, []byte("[ask]\nenabled = true\n"), 0o600); err != nil {
+	if err := os.WriteFile(cfgAskOn, []byte("[ask]\nenabled = true\n[providers.deepseek]\nask_enabled = true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	envDS := func(k string) string {
@@ -352,7 +385,7 @@ func TestDoctorTieredReadinessCombinations(t *testing.T) {
 
 	// 自定义子集 ask.providers=["deepseek"] + ask.providers_global=["xai"] 时，doctor 精确反映主链与非中文链（不混入额外源）。
 	cfgSubset := filepath.Join(t.TempDir(), "subset.toml")
-	if err := os.WriteFile(cfgSubset, []byte("[ask]\nenabled = true\nproviders = [\"deepseek\"]\nproviders_global = [\"xai\"]\n"), 0o600); err != nil {
+	if err := os.WriteFile(cfgSubset, []byte("[ask]\nenabled = true\nproviders = [\"deepseek\"]\nproviders_global = [\"xai\"]\n[providers.deepseek]\nask_enabled = true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	var outSub, errSub bytes.Buffer

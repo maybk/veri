@@ -49,7 +49,7 @@ veri doctor --live --yes
 
 | 标识 | 能力 | 免费额度 | 官方入口 |
 | --- | --- | --- | --- |
-| `deepseek` | 搜索、提取、问答 | 无免费档（搜/抓 ¥5 / 千次；问答按 Token 计费） | [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) |
+| `deepseek` | 搜索、提取、问答（默认关闭） | 无免费档（搜/抓 ¥5 / 千次；问答按 Token 计费） | [DeepSeek 开放平台](https://platform.deepseek.com/api_keys) |
 | `keenable` | 搜索、提取 | 10 万次/月（免绑卡） | [Keenable Console](https://app.keenable.ai/console/api-keys) |
 | `zhihu` | 搜索 | 实名约 5,000 次/天（两池独立） | [知乎数据开放平台](https://developer.zhihu.com/profile) |
 | `exa` | 搜索、提取 | $10/月 + 新人礼 $10（免绑卡） | [Exa Dashboard](https://dashboard.exa.ai/api-keys) |
@@ -106,7 +106,7 @@ veri doctor --live --yes
 
 - **零成本免绑卡起步**：中文推荐 `keenable` + `zhihu` + `tencent_wsa`（2,000 次/月）；英文与网页提取推荐 `keenable` + `exa` + `tavily` + `parallel`（有职业邮箱加配 `linkup`），复杂反爬页面补 `firecrawl`（或开源自托管）。
 - **低价高质主力**：中文推荐 `deepseek`（极速低价，失败与空结果不计费）搭配 `zhihu`（一把密钥同时启用 `zhihu` 站内与 `zhihu_web` 全网，两池配额独立）；英文推荐 `parallel`（`fast` 模式检索与提取均 $1 / 1,000 次，配合 `exa` 做高精补充）。
-- **联网问答（按需开启）**：中文与高性价比主力推荐 `deepseek`；需要结合 X 动态与全网信息推荐 `xai`；已有第三方中转或兼容网关可直接按协议接入 `xai`、`openai` 或 `anthropic`。
+- **联网问答（按需开启）**：推荐 `xai`（全网检索与 X 动态），或用 `xai` / `openai` / `anthropic` 对接第三方中转；官方 `deepseek` 问答需开启 `providers.deepseek.ask_enabled`。
 - **隐私敏感场景**：`keenable` 默认留存查询与结果、`parallel` 标准条款允许去标识化用于模型训练，处理敏感查询时可执行 `veri config set providers.keenable.enabled false` 按需禁用或切至其他源。
 
 ### 进阶密钥管理
@@ -215,7 +215,7 @@ veri ask "Go 1.27 有哪些核心新特性？"
 
 # 深度思考与多轮检索（耗时与 Token 用量更高；传入单一源专属 -o 时自动路由，可省略 -p）
 veri ask --depth deep "比较 MCP 与 A2A 协议设计差异"
-veri ask --depth deep -o deepseek.effort=max "分析 Go 1.27 内存分配优化"
+veri ask --depth deep -o openai.effort=high "分析 Go 1.27 内存分配优化"
 
 # 域名与时间过滤（原生支持直接透传；不支持时自动转为提示词约束并核查引用）
 veri ask -s go.dev -t 30d --json "Go 近期安全修复"

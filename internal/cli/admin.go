@@ -356,7 +356,11 @@ func newDoctorCmd(rt *runtimeEnv) *cobra.Command {
 					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Dim(rt.cat.T("doctor.ask_cli_disabled_hint")))
 				}
 			} else if rep.AskCLIEnabled || rep.AskMCPEnabled {
-				_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Dim(rt.cat.T("doctor.ask_no_provider_hint")))
+				if prov := firstOptInDisabledAnswerer(rep.Providers); prov != "" {
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Dim(rt.cat.T("doctor.ask_no_provider_opt_in_hint", "provider", prov)))
+				} else {
+					_, _ = fmt.Fprintln(rt.stdout, "- "+pal.Dim(rt.cat.T("doctor.ask_no_provider_hint")))
+				}
 			}
 
 			_, _ = fmt.Fprintln(rt.stdout)
@@ -438,4 +442,21 @@ func doctorExitError(rep app.DoctorReport) error {
 		}
 	}
 	return nil
+}
+
+func firstOptInDisabledAnswerer(statuses []app.ProviderStatus) string {
+	askRole := spec.RoleAsk.String()
+	for _, st := range statuses {
+		if !st.Enabled {
+			continue
+		}
+		info, ok := spec.LookupProvider(st.Name)
+		if !ok || !info.Roles.Has(spec.RoleAsk) {
+			continue
+		}
+		if !slices.Contains(strings.Split(st.Role, ","), askRole) {
+			return st.Name
+		}
+	}
+	return ""
 }

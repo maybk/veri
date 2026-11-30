@@ -2,6 +2,8 @@ package router
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"veri/internal/core"
@@ -27,6 +29,9 @@ func (r *Router) selectAskChain(req *core.AskRequest) ([]core.Answerer, core.Str
 	} else if target, keys, ok := inferProviderFromOptions(req.Options, spec.RoleAsk); ok {
 		a, enabled := r.answerers[canonicalProviderKey(target)]
 		if !enabled {
+			if r.isAnswerOptInDisabled(target) {
+				return nil, strategy, nil, answerOptInDisabledError(target)
+			}
 			return nil, strategy, nil, inferredProviderDisabledError("answer", target, keys)
 		}
 		strategy = core.StrategySingle
@@ -46,7 +51,7 @@ func (r *Router) selectAskChain(req *core.AskRequest) ([]core.Answerer, core.Str
 		if explicit {
 			return nil, strategy, nil, requestedProvidersUnavailableError("answer", req.Providers)
 		}
-		return nil, strategy, nil, noAnswerProviderError()
+		return nil, strategy, nil, r.noAnswerProviderErr()
 	}
 	if !explicit {
 		chain = orderByHealth(r.health, spec.RoleAsk, chain)
@@ -71,8 +76,53 @@ func (r *Router) resolveAnswerers(names []string, strictSingle bool) ([]core.Ans
 			continue
 		}
 		if strictSingle {
+			if r.isAnswerOptInDisabled(name) {
+				return nil, answerOptInDisabledError(name)
+			}
 			return nil, requestedProviderUnavailableError("answer", name)
 		}
 	}
 	return chain, nil
+}
+
+func (r *Router) isAnswerOptInDisabled(name string) bool {
+	canon := canonicalProviderKey(name)
+	if _, active := r.answerers[canon]; active {
+		return false
+	}
+	info, ok := spec.LookupProvider(canon)
+	if !ok || !info.Roles.Has(spec.RoleAsk) {
+		return false
+	}
+	if _, ok := r.searchers[canon]; ok {
+		return true
+	}
+	_, ok = r.fetchers[canon]
+	return ok
+}
+
+func (r *Router) firstOptInDisabledAnswerer() string {
+	for _, raw := range r.opts.AnswerProviders {
+		if r.isAnswerOptInDisabled(raw) {
+			return canonicalProviderKey(raw)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(r.searchers)) {
+		if r.isAnswerOptInDisabled(name) {
+			return name
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(r.fetchers)) {
+		if r.isAnswerOptInDisabled(name) {
+			return name
+		}
+	}
+	return ""
+}
+
+func (r *Router) noAnswerProviderErr() *core.Error {
+	if p := r.firstOptInDisabledAnswerer(); p != "" {
+		return noAnswerProviderWithOptInError(p)
+	}
+	return noAnswerProviderError()
 }

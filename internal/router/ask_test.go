@@ -467,3 +467,26 @@ func TestRouterAskNoSourcesNote(t *testing.T) {
 		})
 	}
 }
+
+func TestRouterAskOptInDisabledProviderError(t *testing.T) {
+	dsSearchOnly := &fakeSearcher{name: spec.ProviderDeepSeek}
+	r := New(Options{AnswerProviders: spec.DefaultAnswerProviders()}, []core.Provider{dsSearchOnly})
+
+	for _, req := range []*core.AskRequest{
+		{Question: "q", Providers: []string{spec.ProviderDeepSeek}},
+		{Question: "q", Options: map[string]string{spec.OptDeepSeekEffort: spec.DeepSeekEffortMax}},
+	} {
+		_, err := r.Ask(t.Context(), req, nil)
+		se := core.AsError(err)
+		if se == nil || se.Code != core.CodeNotEnabled || se.MsgKey != "err.answer_provider_opt_in_disabled" || se.HintKey != "hint.answer_provider_opt_in_disabled" {
+			t.Fatalf("req=%+v: expected opt-in disabled error, got %+v", req, se)
+		}
+	}
+	// 非问答源（如 brave）走普通 unavailable 报错，不误判为 ask_enabled 关闭。
+	braveOnly := &fakeSearcher{name: spec.ProviderBrave}
+	rBrave := New(Options{AnswerProviders: spec.DefaultAnswerProviders()}, []core.Provider{braveOnly})
+	_, err := rBrave.Ask(t.Context(), &core.AskRequest{Question: "q", Providers: []string{spec.ProviderBrave}}, nil)
+	if se := core.AsError(err); se == nil || se.Code != core.CodeNoProvider || se.MsgKey != "err.requested_provider_unavailable" {
+		t.Fatalf("non-ask provider should return requested_provider_unavailable, got %+v", se)
+	}
+}

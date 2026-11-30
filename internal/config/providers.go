@@ -26,7 +26,7 @@ type ProvidersConfig struct {
 	Local      LocalConfig      `toml:"local" json:"local"`
 }
 
-// DeepSeekConfig 配置 DeepSeek Search、Fetch 与联网问答 API。
+// DeepSeekConfig 配置 DeepSeek Search、Fetch 与按需开启的联网问答 API。
 type DeepSeekConfig struct {
 	Enabled        bool     `toml:"enabled" json:"enabled"`
 	APIKey         string   `toml:"api_key" json:"api_key"`
@@ -34,6 +34,7 @@ type DeepSeekConfig struct {
 	Timeout        Duration `toml:"timeout" json:"timeout"`
 	FetchTimeout   Duration `toml:"fetch_timeout" json:"fetch_timeout"`
 	Concurrency    int      `toml:"concurrency" json:"concurrency"`
+	AskEnabled     bool     `toml:"ask_enabled" json:"ask_enabled"`
 	AskConcurrency int      `toml:"ask_concurrency" json:"ask_concurrency"`
 	AskModel       string   `toml:"ask_model,omitempty" json:"ask_model,omitempty"`
 	DeepEffort     string   `toml:"deep_effort" json:"deep_effort"` // low | high | max

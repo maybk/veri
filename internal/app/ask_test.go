@@ -51,7 +51,7 @@ func TestAppAskAndMCPAndScrubAndDoctor(t *testing.T) {
 	defer srv.Close()
 
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	cfgBody := "[ask]\nenabled = true\n[mcp]\nask_max_chars = 60\n[providers.deepseek]\nbase_url = \"" + srv.URL + "\"\nask_concurrency = 2\ndeep_effort = \"high\"\n"
+	cfgBody := "[ask]\nenabled = true\n[mcp]\nask_max_chars = 60\n[providers.deepseek]\nbase_url = \"" + srv.URL + "\"\nask_enabled = true\nask_concurrency = 2\ndeep_effort = \"high\"\n"
 	if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestAppAskFeatureSwitchGating(t *testing.T) {
 	newApp := func(tomlCfg string) *App {
 		t.Helper()
 		p := filepath.Join(t.TempDir(), "config.toml")
-		body := tomlCfg + "\n[providers.deepseek]\nbase_url = \"" + srv.URL + "\"\nask_concurrency = 0\n"
+		body := tomlCfg + "\n[providers.deepseek]\nbase_url = \"" + srv.URL + "\"\nask_enabled = true\nask_concurrency = 0\n"
 		if err := os.WriteFile(p, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -223,5 +223,81 @@ func TestAppAskFeatureSwitchGating(t *testing.T) {
 	}
 	if env, err := aMCPOnly.AskMCP(context.Background(), &core.AskRequest{Question: "q"}, nil); err != nil || !env.OK {
 		t.Fatalf("MCP-only AskMCP should succeed: env=%+v err=%v", env, err)
+	}
+}
+
+func TestAppDeepSeekAskOptInDefaultOff(t *testing.T) {
+	var searchCalls, chatCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/v1/tools/search":
+			searchCalls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, `{"results":[{"title":"Go","url":"https://go.dev","snippet":"Go language"}]}`)
+		case "/chat/completions":
+			chatCalls.Add(1)
+			w.Header().Set("Content-Type", "text/event-stream")
+			_, _ = io.WriteString(w, "data: {\"id\":\"chatcmpl-1\",\"model\":\"deepseek-flash\",\"choices\":[{\"index\":0,\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	cfgPath := filepath.Join(t.TempDir(), "config.toml")
+	body := "[ask]\nenabled = true\n[providers.deepseek]\nbase_url = \"" + srv.URL + "\"\n"
+	if err := os.WriteFile(cfgPath, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := config.LoadWithEnv(cfgPath, func(k string) string {
+		if k == spec.EnvDeepSeekAPIKey {
+			return "sk-ds-optin-test"
+		}
+		return ""
+	})
+	if err != nil {
+		t.Fatalf("LoadWithEnv: %v", err)
+	}
+	a, err := NewWithStderr(loaded, "test", io.Discard)
+	if err != nil {
+		t.Fatalf("NewWithStderr: %v", err)
+	}
+
+	if got := a.EnabledSearchers(); len(got) != 1 || got[0] != spec.ProviderDeepSeek {
+		t.Fatalf("EnabledSearchers = %v, want [deepseek]", got)
+	}
+	if got := a.EnabledAnswerers(); len(got) != 0 {
+		t.Fatalf("EnabledAnswerers = %v, want empty when ask_enabled=false", got)
+	}
+	for _, st := range a.ProviderStatuses() {
+		if st.Name == spec.ProviderDeepSeek {
+			if st.Role != "search,fetch" || st.Details != "concurrency=4, ask=off" {
+				t.Fatalf("deepseek status = %+v, want role=search,fetch details=concurrency=4, ask=off", st)
+			}
+		}
+	}
+
+	// Search 正常工作，不依赖 ask_enabled。
+	sEnv, sErr := a.Search(context.Background(), &core.SearchRequest{Query: "golang"})
+	if sErr != nil || !sEnv.OK || searchCalls.Load() != 1 {
+		t.Fatalf("deepseek search failed: env=%+v err=%v calls=%d", sEnv, sErr, searchCalls.Load())
+	}
+
+	// 默认 ask、显式 -p deepseek 与 -o deepseek.effort 均不触发上游聊天接口，且均返回精准 opt-in 提示。
+	if _, err := a.Ask(context.Background(), &core.AskRequest{Question: "q"}, nil); err == nil || core.AsError(err).Code != core.CodeNoProvider || core.AsError(err).HintKey != "hint.no_answer_provider_opt_in" {
+		t.Fatalf("expected CodeNoProvider with hint.no_answer_provider_opt_in when deepseek is configured, got %+v", core.AsError(err))
+	}
+	for _, req := range []*core.AskRequest{
+		{Question: "q", Providers: []string{spec.ProviderDeepSeek}},
+		{Question: "q", Options: map[string]string{spec.OptDeepSeekEffort: spec.DeepSeekEffortMax}},
+	} {
+		_, askErr := a.Ask(context.Background(), req, nil)
+		se := core.AsError(askErr)
+		if se == nil || se.Code != core.CodeNotEnabled || se.MsgKey != "err.answer_provider_opt_in_disabled" || se.HintKey != "hint.answer_provider_opt_in_disabled" {
+			t.Fatalf("req=%+v: expected opt-in disabled error, got %+v", req, se)
+		}
+	}
+	if chatCalls.Load() != 0 {
+		t.Fatalf("ask_enabled=false must never call /chat/completions, got %d", chatCalls.Load())
 	}
 }

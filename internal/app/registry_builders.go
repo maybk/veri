@@ -46,17 +46,30 @@ func buildDeepSeek(loaded *config.Loaded, deps Deps) (core.Provider, ProviderSta
 	if err != nil {
 		return nil, ProviderStatus{}, err
 	}
-	timeout := formatProviderTimeout(cfg.Timeout.Duration, cfg.FetchTimeout.Duration)
+	if !enabled {
+		return nil, statusEntry(spec.ProviderDeepSeek, false, cred.Source, hostFromURL(cfg.BaseURL), "", ""), nil
+	}
 	conc := cfg.Concurrency
 	if conc <= 0 {
 		conc = spec.DefaultProviderConcurrency
 	}
-	details := fmt.Sprintf("concurrency=%d, ask_conc=%d, deep_effort=%s",
-		conc,
-		effectiveAskConcurrency(cfg.AskConcurrency),
-		textnorm.FirstNonEmpty(cfg.DeepEffort, spec.DeepSeekEffortHigh),
-	)
-	return p, statusEntry(spec.ProviderDeepSeek, enabled, cred.Source, hostFromURL(cfg.BaseURL), timeout, details), nil
+	var prov core.Provider = p
+	details := fmt.Sprintf("concurrency=%d, ask=off", conc)
+	if cfg.AskEnabled {
+		details = fmt.Sprintf("concurrency=%d, ask_conc=%d, deep_effort=%s",
+			conc,
+			effectiveAskConcurrency(cfg.AskConcurrency),
+			textnorm.FirstNonEmpty(cfg.DeepEffort, spec.DeepSeekEffortHigh),
+		)
+	} else {
+		prov = searchFetchOnly{Searcher: p, Fetcher: p}
+	}
+	timeout := formatProviderTimeout(cfg.Timeout.Duration, cfg.FetchTimeout.Duration)
+	st := statusEntry(spec.ProviderDeepSeek, true, cred.Source, hostFromURL(cfg.BaseURL), timeout, details)
+	if !cfg.AskEnabled {
+		st.Role = (spec.RoleSearch | spec.RoleFetch).String()
+	}
+	return prov, st, nil
 }
 
 func buildKeenable(loaded *config.Loaded, deps Deps) (core.Provider, ProviderStatus, error) {

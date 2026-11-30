@@ -35,7 +35,7 @@ func newTestAskApp(t *testing.T, askTOML, serverURL string, withKey bool) *app.A
 		}
 	}
 	if serverURL != "" {
-		b.WriteString("[providers.deepseek]\nbase_url = \"" + serverURL + "\"\n")
+		b.WriteString("[providers.deepseek]\nbase_url = \"" + serverURL + "\"\nask_enabled = true\n")
 	}
 	if err := os.WriteFile(cfgPath, []byte(b.String()), 0o600); err != nil {
 		t.Fatal(err)
@@ -85,12 +85,13 @@ func TestWebAskConditionalRegistration(t *testing.T) {
 		withKey bool
 		wantAsk bool
 	}{
-		{name: "disabled by default even with answerer", askTOML: "", withKey: true, wantAsk: false},
-		{name: "global ask enabled but no answerer configured", askTOML: "[ask]\nenabled = true\n", withKey: false, wantAsk: false},
-		{name: "global ask enabled and answerer available", askTOML: "[ask]\nenabled = true\n", withKey: true, wantAsk: true},
-		{name: "global ask enabled but mcp override disabled", askTOML: "[ask]\nenabled = true\n[ask.mcp]\nenabled = false\n", withKey: true, wantAsk: false},
-		{name: "global ask disabled but mcp override enabled", askTOML: "[ask.mcp]\nenabled = true\n", withKey: true, wantAsk: true},
-		{name: "cli-only override keeps mcp disabled", askTOML: "[ask.cli]\nenabled = true\n", withKey: true, wantAsk: false},
+		{name: "disabled by default even with answerer", askTOML: "[providers.deepseek]\nask_enabled = true\n", withKey: true, wantAsk: false},
+		{name: "global ask enabled but deepseek ask_enabled defaults false", askTOML: "[ask]\nenabled = true\n", withKey: true, wantAsk: false},
+		{name: "global ask enabled but no answerer configured", askTOML: "[ask]\nenabled = true\n[providers.deepseek]\nask_enabled = true\n", withKey: false, wantAsk: false},
+		{name: "global ask enabled and answerer available", askTOML: "[ask]\nenabled = true\n[providers.deepseek]\nask_enabled = true\n", withKey: true, wantAsk: true},
+		{name: "global ask enabled but mcp override disabled", askTOML: "[ask]\nenabled = true\n[ask.mcp]\nenabled = false\n[providers.deepseek]\nask_enabled = true\n", withKey: true, wantAsk: false},
+		{name: "global ask disabled but mcp override enabled", askTOML: "[ask.mcp]\nenabled = true\n[providers.deepseek]\nask_enabled = true\n", withKey: true, wantAsk: true},
+		{name: "cli-only override keeps mcp disabled", askTOML: "[ask.cli]\nenabled = true\n[providers.deepseek]\nask_enabled = true\n", withKey: true, wantAsk: false},
 	}
 
 	for _, tc := range cases {
@@ -226,7 +227,7 @@ func TestWebAskClientCancelAbortsUpstreamAndPreservesHealth(t *testing.T) {
 	defer backupSrv.Close()
 
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	cfgBody := fmt.Sprintf("[ask]\nenabled = true\nproviders = [\"deepseek\", \"xai\"]\n[providers.deepseek]\nbase_url = %q\n[providers.xai]\nbase_url = %q\n", srvHTTP.URL, backupSrv.URL)
+	cfgBody := fmt.Sprintf("[ask]\nenabled = true\nproviders = [\"deepseek\", \"xai\"]\n[providers.deepseek]\nbase_url = %q\nask_enabled = true\n[providers.xai]\nbase_url = %q\n", srvHTTP.URL, backupSrv.URL)
 	if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +317,7 @@ func TestWebAskMaxCharsTruncationPreservesCitations(t *testing.T) {
 	defer srvHTTP.Close()
 
 	cfgPath := filepath.Join(t.TempDir(), "config.toml")
-	cfgBody := "[ask]\nenabled = true\n[mcp]\nask_max_chars = 60\n[providers.deepseek]\nbase_url = \"" + srvHTTP.URL + "\"\n"
+	cfgBody := "[ask]\nenabled = true\n[mcp]\nask_max_chars = 60\n[providers.deepseek]\nbase_url = \"" + srvHTTP.URL + "\"\nask_enabled = true\n"
 	if err := os.WriteFile(cfgPath, []byte(cfgBody), 0o600); err != nil {
 		t.Fatal(err)
 	}

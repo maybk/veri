@@ -8,7 +8,7 @@
 
 | 标识 (`name`) | 角色 | 默认端点 | 凭据环境变量 | 主要技术特性 |
 | --- | --- | --- | --- | --- |
-| `deepseek` | `search`, `fetch`, `ask` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | 提供 `/v1/tools/search`、`/v1/tools/fetch` 与 `/chat/completions`（流式联网问答）；检索支持 `site:`、`-site:`、`after:`、`before:`（128 字符上限）；问答支持 `quick` / `deep` 深度与来源发布时间核查 |
+| `deepseek` | `search`, `fetch`, `ask` | `https://api.deepseek.com` | `DEEPSEEK_API_KEY` | 提供 `/v1/tools/search`、`/v1/tools/fetch` 与 `/chat/completions`（问答默认关闭，需开启 `providers.deepseek.ask_enabled`）；检索支持 `site:`、`-site:`、`after:`、`before:`（128 字符上限）；问答支持 `quick` / `deep` 模式与来源发布时间核查 |
 | `keenable` | `search`, `fetch` | `https://api.keenable.ai` | `KEENABLE_API_KEY` | 提供 `/v1/search`（默认关闭合成卡片）与 `GET /v1/fetch`（支持 `--fresh`）；支持域名过滤与发布时间窗；默认数据策略会留存查询与结果 |
 | `zhihu` | `search` | `https://developer.zhihu.com` | `ZHIHU_API_KEY`<br>`ZHIHU_ACCESS_SECRET` | 知乎站内问答与专栏搜索（`zhihu_search`，单次最多 10 条，仅限 `zhihu.com`）；支持赞同/评论/时间排序，`-s zhihu.com` 自动优先，非知乎站点过滤自动跳过 |
 | `zhihu_web` | `search` | `https://developer.zhihu.com` | 共享 `ZHIHU_API_KEY`<br>`ZHIHU_ACCESS_SECRET` | 知乎开放平台中文全网搜索（`global_search`，单次最多 20 条）；支持索引库切换、时间过滤与高亮/UTM 清洗，与 `zhihu` 共用密钥且配额独立 |

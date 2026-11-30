@@ -252,7 +252,7 @@ func (r *Router) Ask(ctx context.Context, rawReq *core.AskRequest, sink core.Ask
 		return buildAskErrorEnvelope(req.Question, string(strategy), reports, len(reports) > 1, costs, notes, start, se), se
 	}
 	if lastErr == nil {
-		lastErr = noAnswerProviderError()
+		lastErr = r.noAnswerProviderErr()
 	}
 	finalErr := summarizeChainFailure("all answer providers failed", reports, lastErr)
 	return buildAskErrorEnvelope(req.Question, string(strategy), reports, len(reports) > 1, costs, notes, start, finalErr), finalErr
