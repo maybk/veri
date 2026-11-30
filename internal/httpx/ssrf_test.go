@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"veri/internal/core"
 )
@@ -357,5 +358,40 @@ func TestFetchPrivacyPreflightRespectsProxyAndLocalAllowPrivate(t *testing.T) {
 	}
 	if proxiedClient.FetchTargetIsPrivate(t.Context(), intranetURL) {
 		t.Fatal("proxied fetch targets should skip local DNS preflight")
+	}
+}
+
+func TestClientTransportTimeoutBaselines(t *testing.T) {
+	if defaultDialTimeout != 5*time.Second {
+		t.Fatalf("defaultDialTimeout = %v, want 5s", defaultDialTimeout)
+	}
+	if defaultTLSHandshakeTimeout != 10*time.Second {
+		t.Fatalf("defaultTLSHandshakeTimeout = %v, want 10s", defaultTLSHandshakeTimeout)
+	}
+
+	apiCli, err := NewAPIClient(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	apiTr, ok := apiCli.hc.Transport.(*http.Transport)
+	if !ok {
+		t.Fatalf("APIClient Transport = %T, want *http.Transport", apiCli.hc.Transport)
+	}
+	if apiTr.TLSHandshakeTimeout != defaultTLSHandshakeTimeout {
+		t.Fatalf("APIClient TLSHandshakeTimeout = %v, want %v", apiTr.TLSHandshakeTimeout, defaultTLSHandshakeTimeout)
+	}
+
+	fetchCli, err := NewSafeFetchClient(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetchRT, ok := fetchCli.hc.Transport.(*safeFetchRoundTripper)
+	if !ok {
+		t.Fatalf("SafeFetchClient Transport = %T, want *safeFetchRoundTripper", fetchCli.hc.Transport)
+	}
+	if fetchRT.directTransport.TLSHandshakeTimeout != defaultTLSHandshakeTimeout ||
+		fetchRT.proxyTransport.TLSHandshakeTimeout != defaultTLSHandshakeTimeout {
+		t.Fatalf("SafeFetchClient TLSHandshakeTimeout = direct:%v proxy:%v, want %v",
+			fetchRT.directTransport.TLSHandshakeTimeout, fetchRT.proxyTransport.TLSHandshakeTimeout, defaultTLSHandshakeTimeout)
 	}
 }

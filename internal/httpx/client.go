@@ -23,7 +23,7 @@ import (
 
 const (
 	defaultDialTimeout              = 5 * time.Second
-	defaultTLSHandshakeTimeout      = 5 * time.Second
+	defaultTLSHandshakeTimeout      = 10 * time.Second
 	defaultAPIResponseHeaderTimeout = 90 * time.Second
 	defaultFetchHeaderTimeout       = 30 * time.Second
 	cloudFetchLookupTimeout         = 500 * time.Millisecond

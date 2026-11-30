@@ -109,3 +109,57 @@ func TestNormalizeCitationsPromotesConsultedLinksInBody(t *testing.T) {
 		t.Fatalf("text=%q citations=%+v", text, citations)
 	}
 }
+
+func TestNormalizeCitationsMatchKeyDedupsAnnotationsAndConsulted(t *testing.T) {
+	raw := "First ref [[1]](https://x.com/johncodes/status/2125665125063692373) and alias [[2]](https://x.com/i/status/2125665125063692373)."
+	s1 := len([]rune("First ref "))
+	e1 := s1 + len([]rune("[[1]](https://x.com/johncodes/status/2125665125063692373)"))
+	s2 := e1 + len([]rune(" and alias "))
+	e2 := s2 + len([]rune("[[2]](https://x.com/i/status/2125665125063692373)"))
+
+	anns := []URLAnnotation{
+		{Type: "url_citation", URL: "https://x.com/johncodes/status/2125665125063692373", StartIndex: s1, EndIndex: e1, Title: "1"},
+		{Type: "url_citation", URL: "https://x.com/i/status/2125665125063692373", StartIndex: s2, EndIndex: e2, Title: "2"},
+		{Type: "url_citation", URL: "https://x.com/i/web/status/2125665125063692373", StartIndex: 0, EndIndex: 0, Title: "Post Title"},
+	}
+	consulted := []string{
+		"https://x.com/i/status/2125665125063692373?utm_source=xai",
+		"https://x.com/i/status/2126377779226956054",
+		"https://x.com/hazyhaarlab/status/2126377779226956054",
+	}
+
+	aliasKey := func(rawURL string) string {
+		_, rest, ok := strings.Cut(rawURL, "/status/")
+		if !ok {
+			return ""
+		}
+		id, _, _ := strings.Cut(rest, "?")
+		return "xpost:" + strings.TrimSuffix(id, "/")
+	}
+
+	text, cits, warnings := NormalizeCitations("xai", raw, anns, consulted, CitationOptions{
+		ClassifySource: func(u string) string {
+			if strings.Contains(u, "x.com") {
+				return "x"
+			}
+			return "web"
+		},
+		MatchKey: aliasKey,
+	})
+	if len(warnings) != 0 {
+		t.Fatalf("unexpected warnings: %v", warnings)
+	}
+	wantText := "First ref [1] and alias [1]."
+	if text != wantText {
+		t.Fatalf("text = %q, want %q", text, wantText)
+	}
+	if len(cits) != 2 {
+		t.Fatalf("expected 2 deduplicated citations, got %d: %+v", len(cits), cits)
+	}
+	if !cits[0].Cited || cits[0].Index != 1 || cits[0].URL != "https://x.com/johncodes/status/2125665125063692373" || cits[0].Title != "Post Title" || cits[0].Source != "x" {
+		t.Fatalf("unexpected cited entry: %+v", cits[0])
+	}
+	if cits[1].Cited || cits[1].Index != 0 || cits[1].URL != "https://x.com/i/status/2126377779226956054" || cits[1].Source != "x" {
+		t.Fatalf("unexpected consulted entry: %+v", cits[1])
+	}
+}

@@ -33,6 +33,7 @@ type CitationSpan struct {
 // 所有正文引用在分配编号前均先通过 core.ValidateTargetURL 校验，非法或非 http(s) URL 绝不进入编号序列。
 type CitationIndex struct {
 	providerName string
+	matchKey     func(rawURL string) string
 	urlToPos     map[string]int
 	cited        []core.Citation
 	consulted    []core.Citation
@@ -45,6 +46,16 @@ func NewCitationIndex(providerName string) *CitationIndex {
 		providerName: providerName,
 		urlToPos:     make(map[string]int),
 	}
+}
+
+// WithMatchKey 为引用去重注入可选的厂商别名键（须在 Assign / AddConsulted 之前调用）；
+// 命中非空别名时按独立别名命名空间合并正文引用与仅查阅来源，未命中时回退规范 URL 键。
+func (idx *CitationIndex) WithMatchKey(fn func(rawURL string) string) *CitationIndex {
+	if idx == nil {
+		return nil
+	}
+	idx.matchKey = fn
+	return idx
 }
 
 // Assign 校验 URL 合法性并分配或复用 1-based 正文引用编号；非法 URL 记录告警并返回 (0, false)。
@@ -118,7 +129,7 @@ func (idx *CitationIndex) Finalize() ([]core.Citation, []string) {
 	all = append(all, idx.cited...)
 	all = append(all, idx.consulted...)
 
-	cleaned, sanWarns := core.SanitizeCitations(idx.providerName, all, urlnorm.StripTrackingParams, urlnorm.Key)
+	cleaned, sanWarns := core.SanitizeCitations(idx.providerName, all, urlnorm.StripTrackingParams, idx.dedupKey)
 	for i := range cleaned {
 		if cleaned[i].Site == "" {
 			cleaned[i].Site = ExtractSiteHost(cleaned[i].URL)
@@ -145,11 +156,19 @@ func (idx *CitationIndex) cleanAndValidate(rawURL string, warnInvalid bool) (cle
 		}
 		return "", "", false
 	}
-	key = urlnorm.Key(cleaned)
-	if key == "" {
-		key = cleaned
+	return cleaned, idx.dedupKey(cleaned), true
+}
+
+func (idx *CitationIndex) dedupKey(cleaned string) string {
+	if idx.matchKey != nil {
+		if alias := strings.TrimSpace(idx.matchKey(cleaned)); alias != "" {
+			return "alias:" + alias
+		}
 	}
-	return cleaned, key, true
+	if key := urlnorm.Key(cleaned); key != "" {
+		return "url:" + key
+	}
+	return "raw:" + cleaned
 }
 
 func mergeCitationFields(dst *core.Citation, title, site, snippet, source string, published *time.Time) {

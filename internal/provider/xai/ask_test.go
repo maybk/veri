@@ -627,3 +627,92 @@ func TestXPostIDAndAliasMatch(t *testing.T) {
 		}
 	}
 }
+
+func TestAskDedupsXPostAliasesAcrossCitedAndConsulted(t *testing.T) {
+	text := "Developers praise generic methods.[[1]](https://x.com/johncodes/status/2125665125063692373)"
+	start := len([]rune("Developers praise generic methods."))
+	end := len([]rune(text))
+	payload, err := json.Marshal(map[string]any{
+		"type": "response.completed",
+		"response": map[string]any{
+			"id":     "resp-alias",
+			"model":  "grok-4.5",
+			"status": "completed",
+			"output": []any{
+				map[string]any{
+					"id":     "ws_1",
+					"type":   "web_search_call",
+					"status": "completed",
+					"action": map[string]any{
+						"type": "search",
+						"sources": []map[string]string{
+							{"type": "url", "url": "https://x.com/i/status/2125665125063692373"},
+							{"type": "url", "url": "https://x.com/i/status/2126377779226956054"},
+							{"type": "url", "url": "https://x.com/hazyhaarlab/status/2126377779226956054"},
+							{"type": "url", "url": "https://go.dev/blog/go1.27"},
+						},
+					},
+				},
+				map[string]any{
+					"id":     "msg_1",
+					"type":   "message",
+					"status": "completed",
+					"content": []any{
+						map[string]any{
+							"type": "output_text",
+							"text": text,
+							"annotations": []map[string]any{
+								{
+									"type":        "url_citation",
+									"url":         "https://x.com/johncodes/status/2125665125063692373",
+									"start_index": start,
+									"end_index":   end,
+									"title":       "1",
+								},
+							},
+						},
+					},
+				},
+			},
+			"usage": map[string]int{"input_tokens": 100, "output_tokens": 20},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sse := "event: response.completed\ndata: " + string(payload) + "\n\n"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, sse)
+	}))
+	defer srv.Close()
+
+	client, err := httpx.NewAPIClient(httpx.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := New(Options{Keys: []string{"sk-x"}, BaseURL: srv.URL}, client)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := p.Ask(t.Context(), &core.AskRequest{Question: "Go 1.27 on X"}, nil)
+	if err != nil {
+		t.Fatalf("Ask failed: %v", err)
+	}
+	if out.Text != "Developers praise generic methods.[1]" {
+		t.Fatalf("Text = %q", out.Text)
+	}
+	if len(out.Citations) != 3 {
+		t.Fatalf("expected 3 deduplicated citations (1 cited X + 1 consulted X + 1 web), got %d: %+v", len(out.Citations), out.Citations)
+	}
+	if !out.Citations[0].Cited || out.Citations[0].Index != 1 || out.Citations[0].URL != "https://x.com/johncodes/status/2125665125063692373" || out.Citations[0].Source != "x" || out.Citations[0].Published == nil {
+		t.Fatalf("unexpected cited X entry: %+v", out.Citations[0])
+	}
+	if out.Citations[1].Cited || out.Citations[1].URL != "https://x.com/i/status/2126377779226956054" || out.Citations[1].Source != "x" || out.Citations[1].Published == nil {
+		t.Fatalf("unexpected consulted X entry: %+v", out.Citations[1])
+	}
+	if out.Citations[2].Cited || out.Citations[2].URL != "https://go.dev/blog/go1.27" || out.Citations[2].Source != "web" {
+		t.Fatalf("unexpected consulted web entry: %+v", out.Citations[2])
+	}
+}

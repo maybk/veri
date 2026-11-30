@@ -145,6 +145,53 @@ func TestCitationIndexRejectsUnsafeURLAndCleansNoiseTitles(t *testing.T) {
 	}
 }
 
+func TestCitationIndexWithMatchKeyDedupsAliasesAndIsolatesNamespaces(t *testing.T) {
+	pub := time.Date(2026, 11, 25, 18, 0, 0, 0, time.UTC)
+	idx := NewCitationIndex("xai").WithMatchKey(func(rawURL string) string {
+		if strings.Contains(rawURL, "/status/123") {
+			return "xpost:123"
+		}
+		if strings.Contains(rawURL, "/status/456") {
+			return "xpost:456"
+		}
+		// 故意返回与下方普通 URL 的 urlnorm.Key 字面相同的值，验证别名命名空间隔离不误合并。
+		if strings.Contains(rawURL, "/collide") {
+			return "go.dev/doc"
+		}
+		return ""
+	})
+
+	n1, ok1 := idx.Assign("https://x.com/golang/status/123", "1", "", "", "x", nil)
+	n1Alias, okAlias := idx.Assign("https://x.com/i/status/123?utm_source=xai", "Go Release Post", "", "", "x", nil)
+	if !ok1 || !okAlias || n1 != 1 || n1Alias != 1 {
+		t.Fatalf("expected alias Assign reuse index 1, got (%d,%v) and (%d,%v)", n1, ok1, n1Alias, okAlias)
+	}
+	idx.AddConsulted("https://twitter.com/i/web/status/123", "", "X", "post snippet", "x", &pub)
+	idx.AddConsulted("https://x.com/i/status/456", "", "", "", "x", nil)
+	idx.AddConsulted("https://x.com/user/status/456?utm_medium=share", "Consulted Title", "", "", "x", nil)
+
+	n2, ok2 := idx.Assign("https://example.org/collide", "Collide Alias", "", "", "web", nil)
+	n3, ok3 := idx.Assign("https://go.dev/doc", "Go Docs", "", "", "web", nil)
+	if !ok2 || !ok3 || n2 != 2 || n3 != 3 {
+		t.Fatalf("alias namespace must not collide with urlnorm.Key, got (%d,%v) (%d,%v)", n2, ok2, n3, ok3)
+	}
+
+	cits, warns := idx.Finalize()
+	if len(warns) != 0 {
+		t.Fatalf("unexpected warnings: %v", warns)
+	}
+	if len(cits) != 4 {
+		t.Fatalf("expected 4 deduplicated citations, got %d: %+v", len(cits), cits)
+	}
+	if !cits[0].Cited || cits[0].Index != 1 || cits[0].URL != "https://x.com/golang/status/123" ||
+		cits[0].Title != "Go Release Post" || cits[0].Site != "X" || cits[0].Snippet != "post snippet" || cits[0].Published == nil {
+		t.Fatalf("unexpected merged cited entry: %+v", cits[0])
+	}
+	if cits[3].Cited || cits[3].Index != 0 || cits[3].URL != "https://x.com/i/status/456" || cits[3].Title != "Consulted Title" {
+		t.Fatalf("unexpected merged consulted entry: %+v", cits[3])
+	}
+}
+
 func TestPlaceCitationMarkersAndFenceSafeInlineRewrite(t *testing.T) {
 	// 1. 零宽区间在句末插入角标，同位置同编号去重。
 	gotZero := PlaceCitationMarkers("你好世界", []CitationSpan{

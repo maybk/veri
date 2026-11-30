@@ -13,7 +13,7 @@ import (
 type CitationOptions struct {
 	// ClassifySource 按 URL 归类来源渠道（为空或返回空串时默认按 "web" 标记）。
 	ClassifySource func(rawURL string) string
-	// MatchKey 为正文链接与已查阅来源提供可选的补充匹配键（例如厂商特有的 URL 别名归一）。
+	// MatchKey 为正文引用、已查阅来源去重与回退链接匹配提供可选的别名键（例如厂商特有的 URL 别名归一）。
 	MatchKey func(rawURL string) string
 }
 
@@ -35,7 +35,7 @@ func NormalizeCitations(
 		return "web"
 	}
 
-	idx := llmwire.NewCitationIndex(providerName)
+	idx := llmwire.NewCitationIndex(providerName).WithMatchKey(opts.MatchKey)
 	assign := func(rawURL, rawTitle string) (int, bool) {
 		return idx.Assign(rawURL, rawTitle, "", "", sourceOf(rawURL), nil)
 	}
