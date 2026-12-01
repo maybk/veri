@@ -359,10 +359,25 @@ func TestUpdaterEdgeCasesAlreadyLatestNoReleaseAndWindowsZip(t *testing.T) {
 		return u
 	}
 
-	// 同版本应跳过下载
+	// 残留的 .old 备份：Check 必须保持只读不删除，Apply（即使已是最新版本）应收敛清理。
+	staleBackup := winExe + ".old"
+	if err := os.WriteFile(staleBackup, []byte("stale-backup"), 0o755); err != nil {
+		t.Fatalf("write stale backup: %v", err)
+	}
+	if _, err := newWinUpdater("0.2.0").Check(context.Background(), ""); err != nil {
+		t.Fatalf("Check() failed: %v", err)
+	}
+	if _, err := os.Lstat(staleBackup); err != nil {
+		t.Fatalf("Check() must stay read-only and keep stale backup: %v", err)
+	}
+
+	// 同版本应跳过下载并清理残留 .old 备份
 	sameRes, err := newWinUpdater("0.2.0").Apply(context.Background(), ApplyOptions{})
 	if err != nil || !sameRes.AlreadyLatest || sameRes.Updated || downloads != 0 {
 		t.Fatalf("expected idempotent skip with 0 downloads, res=%+v downloads=%d err=%v", sameRes, downloads, err)
+	}
+	if _, err := os.Lstat(staleBackup); !os.IsNotExist(err) {
+		t.Fatalf("Apply() should clean stale .old backup even when already latest, stat err=%v", err)
 	}
 
 	// 0.1.0 -> 0.2.0 通过 SHA256SUMS.txt 回退获取哈希并替换未运行的 Windows .exe

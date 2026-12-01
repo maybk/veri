@@ -205,7 +205,7 @@ func replaceWindowsExecutable(targetExe, tmpPath string) error {
 	}
 
 	backedUp := false
-	if _, statErr := os.Stat(targetExe); statErr == nil {
+	if _, statErr := os.Lstat(targetExe); statErr == nil {
 		if err := retryWin(func() error {
 			err := os.Remove(oldPath)
 			if errors.Is(err, os.ErrNotExist) {
@@ -219,7 +219,12 @@ func replaceWindowsExecutable(targetExe, tmpPath string) error {
 			return classifyReplaceError(targetDir, "backup current executable", err)
 		}
 		backedUp = true
-	} else if !errors.Is(statErr, os.ErrNotExist) {
+	} else if errors.Is(statErr, os.ErrNotExist) {
+		// 上次替换中途中断可能仅余唯一 .old 备份：保留并纳入回滚，避免再次失败后丢失原可执行文件。
+		if _, bakErr := os.Lstat(oldPath); bakErr == nil {
+			backedUp = true
+		}
+	} else {
 		return classifyReplaceError(targetDir, "stat current executable", statErr)
 	}
 
@@ -298,13 +303,18 @@ func classifyReplaceError(targetDir, action string, cause error) error {
 		WithMsgKey("err.update_install_failed")
 }
 
-// CleanupOldBackup 仅在确认当前可执行文件存在时清理上次更新残留的 .old 备份文件。
+// CleanupOldBackup 仅在确认当前可执行文件存在时尽力清理上次更新残留的 .old 备份文件；
+// 该清理属于非阻塞收尾动作，不做长耗时退避，避免在只读目录中拖慢 CLI 失败反馈。
 func CleanupOldBackup(targetExe string) {
 	if strings.TrimSpace(targetExe) == "" {
 		return
 	}
-	if _, err := os.Stat(targetExe); err != nil {
+	if _, err := os.Lstat(targetExe); err != nil {
 		return
 	}
-	_ = os.Remove(targetExe + ".old")
+	oldPath := targetExe + ".old"
+	if _, err := os.Lstat(oldPath); err != nil {
+		return
+	}
+	_ = os.Remove(oldPath)
 }

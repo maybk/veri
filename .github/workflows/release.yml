@@ -129,6 +129,7 @@ jobs:
         if: steps.download_assets.outcome == 'failure'
         shell: bash
         run: |
+          set -euo pipefail
           rm -rf release-files
           sleep 5
 

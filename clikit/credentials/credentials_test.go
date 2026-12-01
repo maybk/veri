@@ -492,6 +492,34 @@ func TestVaultErrorClassificationAndPermissions(t *testing.T) {
 			t.Fatalf("Get(alpha) = (%q, %v)", got, err)
 		}
 	})
+
+	// 7. 预先以宽权限存在的凭据目录，在写入主密钥与凭据后应收紧权限且不引入多余隐藏标记文件。
+	t.Run("tightens_existing_broad_credentials_dir", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			return
+		}
+		broadDir := filepath.Join(t.TempDir(), "vault-dir")
+		if err := os.Mkdir(broadDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(broadDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		v := NewVault(broadDir)
+		if err := v.Set("alpha", "sk-tighten-dir-1234"); err != nil {
+			t.Fatalf("Set failed: %v", err)
+		}
+		info, err := os.Lstat(broadDir)
+		if err != nil {
+			t.Fatalf("Lstat broadDir: %v", err)
+		}
+		if info.Mode().Perm() != 0o700 {
+			t.Fatalf("credentials dir perm = %04o, want 0700", info.Mode().Perm())
+		}
+		if _, err := os.Lstat(filepath.Join(broadDir, ".metadata_never_index")); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("unexpected Unix marker file in credentials dir, err=%v", err)
+		}
+	})
 }
 
 func BenchmarkSealerDecryptCached(b *testing.B) {

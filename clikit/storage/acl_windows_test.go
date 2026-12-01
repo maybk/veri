@@ -129,3 +129,76 @@ func TestWindowsProtectedDACLAndBroadPermissionDetection(t *testing.T) {
 		t.Fatal("expected re-saved private file ACL to be tightened back to trusted SIDs only")
 	}
 }
+
+func TestWindowsRestrictPrivateDirAndNoIndex(t *testing.T) {
+	parent := t.TempDir()
+	dataDir := filepath.Join(parent, "data")
+	if err := os.Mkdir(dataDir, 0o700); err != nil {
+		t.Fatalf("Mkdir: %v", err)
+	}
+
+	if err := RestrictPrivateDir(dataDir); err != nil {
+		t.Fatalf("RestrictPrivateDir: %v", err)
+	}
+	// 第二次调用应命中幂等快速路径。
+	if err := RestrictPrivateDir(dataDir); err != nil {
+		t.Fatalf("second RestrictPrivateDir: %v", err)
+	}
+
+	// RestrictPrivateDir 与 MarkDataDirNoIndex 保持职责解耦，需显式标记免索引。
+	p, err := windows.UTF16PtrFromString(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := MarkDataDirNoIndex(dataDir); err != nil {
+		t.Fatalf("MarkDataDirNoIndex: %v", err)
+	}
+	if err := MarkDataDirNoIndex(dataDir); err != nil {
+		t.Fatalf("second MarkDataDirNoIndex: %v", err)
+	}
+	attrs, err := windows.GetFileAttributes(p)
+	if err != nil {
+		t.Fatalf("GetFileAttributes: %v", err)
+	}
+	if attrs&windows.FILE_ATTRIBUTE_NOT_CONTENT_INDEXED == 0 {
+		t.Fatalf("expected FILE_ATTRIBUTE_NOT_CONTENT_INDEXED on %s, attrs=%#x", dataDir, attrs)
+	}
+
+	h, err := openRegularDirHandleNoFollow(dataDir, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL)
+	if err != nil {
+		t.Fatalf("openRegularDirHandleNoFollow: %v", err)
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	if volumeSupportsPersistentACLs(h) {
+		trusted, err := trustedPrivateSIDs()
+		if err != nil {
+			t.Fatalf("trustedPrivateSIDs: %v", err)
+		}
+		if !isPrivateProtectedDir(h, trusted) {
+			t.Fatal("expected RestrictPrivateDir directory to satisfy isPrivateProtectedDir")
+		}
+	}
+
+	filePath := filepath.Join(parent, "plain.txt")
+	if err := os.WriteFile(filePath, []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RestrictPrivateDir(filePath); !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("RestrictPrivateDir(file) err = %v, want os.ErrInvalid", err)
+	}
+	if err := MarkDataDirNoIndex(filePath); !errors.Is(err, os.ErrInvalid) {
+		t.Fatalf("MarkDataDirNoIndex(file) err = %v, want os.ErrInvalid", err)
+	}
+	if err := MarkDataDirNoIndex(filepath.Join(parent, "missing-dir")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("MarkDataDirNoIndex(missing) err = %v, want os.ErrNotExist", err)
+	}
+	dirLink := filepath.Join(parent, "dir-link")
+	if err := os.Symlink(dataDir, dirLink); err == nil {
+		if err := RestrictPrivateDir(dirLink); !errors.Is(err, os.ErrInvalid) {
+			t.Fatalf("RestrictPrivateDir(symlink) err = %v, want os.ErrInvalid", err)
+		}
+		if err := MarkDataDirNoIndex(dirLink); !errors.Is(err, os.ErrInvalid) {
+			t.Fatalf("MarkDataDirNoIndex(symlink) err = %v, want os.ErrInvalid", err)
+		}
+	}
+}

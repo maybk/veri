@@ -163,6 +163,8 @@ func (v *Sealer) createKeyLocked() ([]byte, os.FileInfo, error) {
 		clear(newKey)
 		return nil, nil, err
 	}
+	_ = storage.RestrictPrivateDir(dir)
+	_ = storage.MarkDataDirNoIndex(dir)
 
 	// 先完整落盘并收紧同目录临时文件权限，再通过 os.Link 原子排他地绑定到 secret.key（绝不覆盖已有文件，也无权限暴露窗口）。
 	tmp, err := os.CreateTemp(dir, ".secret.key.tmp-*")
@@ -206,6 +208,7 @@ func (v *Sealer) createKeyLocked() ([]byte, os.FileInfo, error) {
 		return v.createExclFallbackLocked(newKey, payload)
 	}
 
+	_ = storage.SyncDir(dir)
 	info, _ := os.Lstat(v.keyPath)
 	return newKey, info, nil
 }
@@ -242,6 +245,7 @@ func (v *Sealer) createExclFallbackLocked(newKey, payload []byte) ([]byte, os.Fi
 		clear(newKey)
 		return nil, nil, err
 	}
+	_ = storage.SyncDir(filepath.Dir(v.keyPath))
 	info, _ := os.Lstat(v.keyPath)
 	return newKey, info, nil
 }

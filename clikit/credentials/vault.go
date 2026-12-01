@@ -354,5 +354,12 @@ func (v *Vault) writeMap(m map[string]string) error {
 	if err != nil {
 		return err
 	}
+	dir := filepath.Dir(v.secretsPath)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	// 先收紧凭据目录权限并标记免索引，确保后续新建的临时文件与 secrets.json 在 Windows NTFS 上直接继承免索引属性。
+	_ = storage.RestrictPrivateDir(dir)
+	_ = storage.MarkDataDirNoIndex(dir)
 	return storage.WritePrivateFile(v.secretsPath, append(encoded, '\n'))
 }

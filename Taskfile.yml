@@ -161,7 +161,7 @@ tasks:
     desc: 运行 go vet、golangci-lint 与 govulncheck（未预装工具时自动通过 go run 执行）
     cmds:
       - cmd: |
-          for target in linux/amd64 darwin/arm64 windows/amd64; do
+          for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64 windows/arm64; do
             goos="${target%/*}"
             goarch="${target#*/}"
             printf '==> go vet (%s/%s)\n' "$goos" "$goarch"

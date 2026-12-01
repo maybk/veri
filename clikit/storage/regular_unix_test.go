@@ -38,4 +38,17 @@ func TestUnixOpenRegularRejectsFIFOWithoutBlocking(t *testing.T) {
 	if _, err := ReadRegularFileBounded(fifoPath, 64); !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("ReadRegularFileBounded(fifo) err = %v, want os.ErrInvalid", err)
 	}
+
+	dirErrCh := make(chan error, 1)
+	go func() {
+		dirErrCh <- RestrictPrivateDir(fifoPath)
+	}()
+	select {
+	case err := <-dirErrCh:
+		if !errors.Is(err, os.ErrInvalid) {
+			t.Fatalf("RestrictPrivateDir(fifo) err = %v, want os.ErrInvalid", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("RestrictPrivateDir blocked on FIFO instead of returning immediately")
+	}
 }

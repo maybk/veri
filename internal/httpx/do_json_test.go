@@ -377,3 +377,41 @@ func TestDoJSONNoReplayAfterDispatchAllowsFallback(t *testing.T) {
 		})
 	}
 }
+
+func TestClientDoNoRedirectDoesNotFollowRedirect(t *testing.T) {
+	var targetHits atomic.Int32
+	targetSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		targetHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer targetSrv.Close()
+
+	srcSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, targetSrv.URL+"/releases/tag/v1.0.0", http.StatusFound)
+	}))
+	defer srcSrv.Close()
+
+	client, err := NewAPIClient(Options{})
+	if err != nil {
+		t.Fatalf("NewAPIClient: %v", err)
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, srcSrv.URL+"/releases/latest", nil)
+	if err != nil {
+		t.Fatalf("NewRequestWithContext: %v", err)
+	}
+	resp, err := client.DoNoRedirect(req)
+	if err != nil {
+		t.Fatalf("DoNoRedirect: %v", err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("status = %d, want %d", resp.StatusCode, http.StatusFound)
+	}
+	if got := resp.Header.Get("Location"); got != targetSrv.URL+"/releases/tag/v1.0.0" {
+		t.Fatalf("Location = %q", got)
+	}
+	if targetHits.Load() != 0 {
+		t.Fatalf("DoNoRedirect must not follow redirect target, targetHits=%d", targetHits.Load())
+	}
+}

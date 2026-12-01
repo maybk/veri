@@ -198,6 +198,25 @@ func TestReplaceWindowsExecutableRestoresBackupOnFailure(t *testing.T) {
 	}
 }
 
+func TestReplaceWindowsExecutableRestoresOrphanBackupOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "veri.exe")
+	oldBackup := target + ".old"
+	if err := os.WriteFile(oldBackup, []byte("surviving-backup-exe"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := replaceWindowsExecutable(target, filepath.Join(dir, "missing-stage.exe")); err == nil {
+		t.Fatal("expected replacement failure")
+	}
+	got, err := os.ReadFile(target)
+	if err != nil || string(got) != "surviving-backup-exe" {
+		t.Fatalf("orphan .old backup was not restored to target: %q %v", got, err)
+	}
+	if _, err := os.Lstat(oldBackup); !os.IsNotExist(err) {
+		t.Fatalf("orphan .old backup should have been moved back to target, stat err=%v", err)
+	}
+}
+
 func TestReplaceExecutableKeepsUnixPathVisible(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows running executables use a separate replacement path")

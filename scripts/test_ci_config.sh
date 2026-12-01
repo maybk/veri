@@ -124,6 +124,91 @@ if ! grep -Fq "steps.download.outcome == 'failure'" <<<"$ci_roundtrip_job" ||
   exit 1
 fi
 
+for wf in "$ci_workflow" "$release_workflow" "$release_assets_workflow" "$rolling_workflow"; do
+  awk -v wf="${wf#"$repo_root/"}" '
+    function flush_step() {
+      if (has_run && shell != "pwsh") {
+        if (shell != "bash" || !has_pipefail) {
+          printf "%s non-pwsh run step \"%s\" must declare shell: bash and set -euo pipefail (shell=%s, pipefail=%d)\n", wf, step_name, (shell == "" ? "<default>" : shell), has_pipefail > "/dev/stderr"
+          failed = 1
+        }
+        checked++
+      }
+      step_name = ""
+      shell = ""
+      has_run = 0
+      in_run_body = 0
+      has_pipefail = 0
+    }
+    { sub(/\r$/, "") }
+    /^  [a-zA-Z0-9_-]+:/ {
+      flush_step()
+      next
+    }
+    /^      - / {
+      flush_step()
+      if ($0 ~ /^      - name:[[:space:]]*/) {
+        step_name = $0
+        sub(/^      - name:[[:space:]]*/, "", step_name)
+      } else {
+        step_name = "<unnamed>"
+        if ($0 ~ /^      - run:[[:space:]]*/) {
+          has_run = 1
+          in_run_body = ($0 ~ /^      - run:[[:space:]]*[|>]/)
+          if (!in_run_body && $0 ~ /^      - run:[[:space:]]*set -euo pipefail([[:space:];]|$)/) {
+            has_pipefail = 1
+          }
+        }
+      }
+      next
+    }
+    /^        shell:[[:space:]]*/ {
+      in_run_body = 0
+      shell = $0
+      sub(/^        shell:[[:space:]]*/, "", shell)
+      sub(/[[:space:]]*$/, "", shell)
+      next
+    }
+    /^        run:/ {
+      has_run = 1
+      in_run_body = ($0 ~ /^        run:[[:space:]]*[|>]/)
+      if (!in_run_body && $0 ~ /^        run:[[:space:]]*set -euo pipefail([[:space:];]|$)/) {
+        has_pipefail = 1
+      }
+      next
+    }
+    /^        [a-zA-Z0-9_-]+:/ {
+      in_run_body = 0
+      next
+    }
+    in_run_body && $0 ~ /^          set -euo pipefail([[:space:];]|$)/ {
+      has_pipefail = 1
+    }
+    END {
+      flush_step()
+      if (checked == 0) {
+        printf "%s bash step check found zero run steps\n", wf > "/dev/stderr"
+        exit 1
+      }
+      if (failed) {
+        exit 1
+      }
+    }
+  ' "$wf"
+done
+
+if ! grep -Fq 'for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64 windows/arm64; do' "$ci_workflow"; then
+  echo "ci.yml lint job must run cross-platform go vet across linux/amd64, linux/arm64, darwin/arm64, windows/amd64, and windows/arm64" >&2
+  exit 1
+fi
+
+if grep -Fq 'git commit -am' "$repo_root/scripts/prepare_release.sh" "$repo_root/docs/zh/dev/release.md" ||
+  ! grep -Fq -- '-- build/config.yml CHANGELOG.md' "$repo_root/scripts/prepare_release.sh" ||
+  ! grep -Fq -- '-- build/config.yml CHANGELOG.md' "$repo_root/docs/zh/dev/release.md"; then
+  echo "release preparation script and guide must scope git commit to build/config.yml and CHANGELOG.md" >&2
+  exit 1
+fi
+
 # 4. 校验 release-assets.yml 覆盖三端原生架构 Runner 及静态链接/竞态测试/归档完整性验证
 for required_runner in \
   'runs-on: macos-latest' \
@@ -530,7 +615,7 @@ if [ "$(grep -Fc 'cooldown:' "$dependabot_config")" -ne 2 ] ||
 fi
 test -s "$repo_root/Taskfile.yml"
 grep -Fq "task: lint" "$repo_root/Taskfile.yml"
-grep -Fq 'for target in linux/amd64 darwin/arm64 windows/amd64; do' "$repo_root/Taskfile.yml"
+grep -Fq 'for target in linux/amd64 linux/arm64 darwin/arm64 windows/amd64 windows/arm64; do' "$repo_root/Taskfile.yml"
 grep -Fq 'GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 go vet ./...' "$repo_root/Taskfile.yml"
 grep -Fq "golangci-lint --version" "$repo_root/Taskfile.yml"
 grep -Fq "golangci-lint run" "$repo_root/Taskfile.yml"

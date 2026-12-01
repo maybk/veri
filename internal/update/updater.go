@@ -60,6 +60,11 @@ func (u *Updater) Apply(ctx context.Context, opts ApplyOptions) (ApplyResult, er
 	if err := guardInstallMethod(install, u.currentVersion, opts); err != nil {
 		return ApplyResult{}, err
 	}
+	// 仅在独立安装的显式更新路径清理上次 Windows 原地替换残留的 .old 备份，
+	// 保持 `--check` 只读且不拖慢常规 CLI/MCP 启动。
+	if install.Method == MethodStandalone {
+		CleanupOldBackup(install.ExecutablePath)
+	}
 
 	report := func(p Progress) {
 		if opts.OnProgress != nil {

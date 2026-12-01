@@ -80,6 +80,7 @@ type diskCache struct {
 	maxEntries    int
 	logger        *slog.Logger
 	now           func() time.Time
+	dirPrepOnce   sync.Once
 	lastPrunedAt  time.Time
 	cachedBytes   int64
 	cachedEntries int
@@ -167,6 +168,7 @@ func (c *diskCache) Set(kind, key string, env *core.Envelope, ttl time.Duration)
 		_ = os.Remove(path)
 		return
 	}
+	c.prepareCacheDirsOnce()
 	if err := storage.WriteFileAtomic(path, compressed, 0o700, 0o600); err != nil {
 		if c.logger != nil {
 			c.logger.Debug("disk_cache_write_failed", "kind", kind, "err", err)
@@ -175,6 +177,18 @@ func (c *diskCache) Set(kind, key string, env *core.Envelope, ttl time.Duration)
 	}
 	_ = os.Chtimes(path, now, now)
 	c.maybePrune(now, filepath.Base(path), int64(len(compressed)))
+}
+
+// prepareCacheDirsOnce 在首次写盘前创建缓存目录并标记 Windows 免索引属性，
+// 使用 sync.Once 保证并发写入均等待目录就绪后再落盘，确保新建的 v1 子目录与缓存文件继承免索引属性。
+func (c *diskCache) prepareCacheDirsOnce() {
+	c.dirPrepOnce.Do(func() {
+		for _, dir := range []string{c.rootDir, c.versionDir()} {
+			if os.MkdirAll(dir, 0o700) == nil {
+				_ = storage.MarkDataDirNoIndex(dir)
+			}
+		}
+	})
 }
 
 type cacheFileMeta struct {

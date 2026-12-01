@@ -245,6 +245,23 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 	if c == nil || c.hc == nil {
 		return nil, core.NewError(core.CodeInternal, "uninitialized httpx.Client")
 	}
+	return c.doWithClient(req, c.hc)
+}
+
+// DoNoRedirect 执行一次不自动跟随 3xx 重定向的 HTTP 请求，复用同一底层传输层连接池、代理与安全校验，
+// 供自更新检查等需要自行校验 Location 头的调用方使用。
+func (c *Client) DoNoRedirect(req *http.Request) (*http.Response, error) {
+	if c == nil || c.hc == nil {
+		return nil, core.NewError(core.CodeInternal, "uninitialized httpx.Client")
+	}
+	hc := *c.hc
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+	return c.doWithClient(req, &hc)
+}
+
+func (c *Client) doWithClient(req *http.Request, hc *http.Client) (*http.Response, error) {
 	if req == nil || req.URL == nil {
 		return nil, core.NewError(core.CodeInvalidArgument, "empty HTTP request")
 	}
@@ -254,7 +271,7 @@ func (c *Client) Do(req *http.Request) (*http.Response, error) {
 		}
 	}
 	start := time.Now()
-	resp, err := c.hc.Do(req)
+	resp, err := hc.Do(req)
 	if err != nil {
 		if c.logger != nil {
 			c.logger.DebugContext(req.Context(), "http_request_error",

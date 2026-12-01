@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
-	"runtime"
-	"time"
 )
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
@@ -15,7 +13,7 @@ func StripUTF8BOM(data []byte) []byte {
 	return bytes.TrimPrefix(data, utf8BOM)
 }
 
-// WriteFileAtomic 在目标文件同级目录创建临时文件、设置权限、落盘同步后原子重命名替换目标文件。
+// WriteFileAtomic 在目标文件同级目录创建临时文件、设置权限、落盘同步后原子重命名替换目标文件并持久化父目录元数据。
 func WriteFileAtomic(path string, data []byte, dirPerm, filePerm os.FileMode) error {
 	return WriteFileAtomicWithHook(path, data, dirPerm, filePerm, nil)
 }
@@ -65,25 +63,9 @@ func WriteFileAtomicWithHook(path string, data []byte, dirPerm, filePerm os.File
 			return err
 		}
 	}
-	if err := renameWithRetry(tmpPath, path); err != nil {
+	if err := RenameWithRetry(tmpPath, path); err != nil {
 		_ = os.Remove(tmpPath)
 		return err
 	}
-	return nil
-}
-
-func renameWithRetry(src, dst string) error {
-	err := os.Rename(src, dst)
-	if err == nil || runtime.GOOS != "windows" {
-		return err
-	}
-	// 仅对常规文件清除可能从外部介质带入的只读属性，绝不跟随目录或重解析点。
-	clearReadOnlyIfRegular(dst)
-	for range 3 {
-		time.Sleep(5 * time.Millisecond)
-		if err = os.Rename(src, dst); err == nil {
-			return nil
-		}
-	}
-	return err
+	return SyncDir(dir)
 }

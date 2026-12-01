@@ -270,6 +270,7 @@ jobs:
         if: steps.revalidate.outputs.should_replace == 'true' && steps.download_assets.outcome == 'failure'
         shell: bash
         run: |
+          set -euo pipefail
           rm -rf release-files
           sleep 5
 

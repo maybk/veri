@@ -10,7 +10,7 @@
 - `install_method.go`：表驱动安装来源识别（Standalone / mise / npm / Homebrew / Scoop / WinGet / System / Dev）。
 - `options.go`：更新器可选依赖注入项。
 - `errors.go`：自更新结构化错误构造与代理凭据脱敏包装器。
-- `checker.go`：官方 Release 检查（API 优先，限流或故障时降级 302 重定向）与 `SHA256SUMS.txt` 拉取。
+- `checker.go`：官方 Release 检查（API 优先，限流或故障时单跳校验 3xx 重定向）与 `SHA256SUMS.txt` 拉取。
 - `archive.go`：归档根目录单文件解压、目录可写预检、同目录原子替换、按需备份与失败回滚。
 - `replace_windows.go`：识别 Windows 正在使用的可执行文件替换错误。
 - `replace_other.go`：其他平台的可执行文件占用判断。

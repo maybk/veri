@@ -22,6 +22,10 @@ type HTTPDoer interface {
 	Do(req *http.Request) (*http.Response, error)
 }
 
+type noRedirectHTTPDoer interface {
+	DoNoRedirect(req *http.Request) (*http.Response, error)
+}
+
 // ReleaseInfo 描述一次版本更新检查的完整结果。
 type ReleaseInfo struct {
 	CurrentVersion string        `json:"current_version"`
@@ -273,6 +277,20 @@ func (u *Updater) resolveAPIAsset(ctx context.Context, tag, assetName string, as
 	return asset, true
 }
 
+func (u *Updater) doNoRedirect(req *http.Request) (*http.Response, error) {
+	if nr, ok := u.client.(noRedirectHTTPDoer); ok {
+		return nr.DoNoRedirect(req)
+	}
+	if hc, ok := u.client.(*http.Client); ok {
+		clone := *hc
+		clone.CheckRedirect = func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		}
+		return clone.Do(req)
+	}
+	return u.client.Do(req)
+}
+
 func (u *Updater) fetchLatestViaRedirect(ctx context.Context, install InstallInfo) (ReleaseInfo, error) {
 	reqCtx, cancel := context.WithTimeout(ctx, checkRequestTimeout)
 	defer cancel()
@@ -283,7 +301,7 @@ func (u *Updater) fetchLatestViaRedirect(ctx context.Context, install InstallInf
 	}
 	req.Header.Set("User-Agent", spec.UserAgent(u.currentVersion))
 
-	resp, err := u.client.Do(req)
+	resp, err := u.doNoRedirect(req)
 	if err != nil {
 		if ctx.Err() != nil {
 			return ReleaseInfo{}, ctx.Err()
@@ -296,20 +314,40 @@ func (u *Updater) fetchLatestViaRedirect(ctx context.Context, install InstallInf
 	if resp.StatusCode == http.StatusNotFound {
 		return ReleaseInfo{}, errNoPublishedRelease()
 	}
-	if resp.StatusCode != http.StatusOK || resp.Request == nil || resp.Request.URL == nil {
+	switch resp.StatusCode {
+	case http.StatusMovedPermanently,
+		http.StatusFound,
+		http.StatusSeeOther,
+		http.StatusTemporaryRedirect,
+		http.StatusPermanentRedirect:
+	default:
 		return ReleaseInfo{}, errCheckFailed(core.CodeUpstreamUnavailable, fmt.Sprintf("unexpected status %d resolving latest release", resp.StatusCode), nil).
 			WithStatus(resp.StatusCode)
 	}
 
-	finalURL := resp.Request.URL
+	loc := strings.TrimSpace(resp.Header.Get("Location"))
+	if loc == "" {
+		return ReleaseInfo{}, errCheckFailed(core.CodeUpstreamBadResponse, "missing Location header on latest release redirect", nil)
+	}
+	finalURL, err := req.URL.Parse(loc)
+	if err != nil {
+		return ReleaseInfo{}, errCheckFailed(core.CodeUpstreamBadResponse, "invalid redirect URL for latest release", err)
+	}
+	if strings.EqualFold(req.URL.Scheme, "https") && !strings.EqualFold(finalURL.Scheme, "https") {
+		return ReleaseInfo{}, errCheckFailed(core.CodeUpstreamBadResponse, "refusing HTTPS-to-HTTP redirect for latest release", nil)
+	}
+
 	tag, hasTag := extractTagFromReleaseURL(finalURL)
 	if !hasTag {
-		// 仓库尚未发布任何正式 Release 时，GitHub 会将 /releases/latest 同源重定向回对应的 /releases 页面。
-		expectedReleasesPath := strings.TrimSuffix(strings.TrimRight(req.URL.Path, "/"), "/latest")
+		// 仓库尚未发布任何正式 Release 时，GitHub 会将 /releases/latest 同源同仓库重定向回无凭据、无查询串的 /releases 页面。
+		expectedReleasesPath := strings.TrimSuffix(strings.TrimRight(req.URL.EscapedPath(), "/"), "/latest")
 		if strings.HasSuffix(expectedReleasesPath, "/releases") &&
+			finalURL.User == nil &&
 			strings.EqualFold(finalURL.Scheme, req.URL.Scheme) &&
 			strings.EqualFold(finalURL.Host, req.URL.Host) &&
-			strings.TrimRight(finalURL.Path, "/") == expectedReleasesPath {
+			strings.TrimRight(finalURL.EscapedPath(), "/") == expectedReleasesPath &&
+			finalURL.RawQuery == "" &&
+			finalURL.Fragment == "" {
 			return ReleaseInfo{}, errNoPublishedRelease()
 		}
 		return ReleaseInfo{}, errCheckFailed(core.CodeUpstreamBadResponse, "unexpected redirect target for latest release", nil)
@@ -417,7 +455,7 @@ func extractTagFromReleaseURL(u *url.URL) (string, bool) {
 		return "", false
 	}
 	segments := strings.Split(strings.Trim(u.EscapedPath(), "/"), "/")
-	if len(segments) >= 2 && segments[len(segments)-2] == "tag" {
+	if len(segments) >= 3 && segments[len(segments)-3] == "releases" && segments[len(segments)-2] == "tag" {
 		tag := segments[len(segments)-1]
 		if isValidReleaseTag(tag) {
 			return tag, true
