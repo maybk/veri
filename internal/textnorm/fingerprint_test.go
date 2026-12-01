@@ -8,51 +8,51 @@ import (
 )
 
 func TestFingerprintSyndicatedArticlesAndGuardrails(t *testing.T) {
-	// 1. 实测真实同稿跨站转载：同花顺 / 东方财富 / 腾讯新闻（标点全半角差异 + 问AI导语前缀差异）
-	title1 := NormalizeTitleForDedup("Anthropic七位创始人IPO套现近20亿美元", "同花顺")
-	body1 := BuildTextFingerprint(`# Anthropic七位创始人IPO套现近20亿美元
-2026-11-20 13:36:24 来源：凤凰网
-凤凰网科技讯 11月20日，据TechCrunch报道，Anthropic（ANT）七位联合创始人在公司首次公开募股中合计出售约2364.86万股股票。按照每股83美元的IPO发行价计算，相关股份价值约19.63亿美元，平均每人套现约2.8亿美元。美国证券交易委员会披露的最终招股书显示，七位创始人此次出售的股份数量相同，均为337.84万股，对应售股金额约2.804亿美元。`)
+	// 1. 跨站同稿转载（标点全半角差异 + 平台导语前缀差异）
+	title1 := NormalizeTitleForDedup("星海数据库 3.0 正式发布，带来全新列式引擎", "技术快报")
+	body1 := BuildTextFingerprint(`# 星海数据库 3.0 正式发布，带来全新列式引擎
+2026-11-20 13:36:24 来源：开源观察
+开源观察讯 11月20日，星海数据库社区正式发布 3.0 长期支持版本，核心引入向量化列式执行引擎与零拷贝查询通道。基准测试数据显示，在十亿级日志表聚合场景下，新版本的平均查询耗时降低约 62%，内存占用下降近一半。社区维护团队披露的架构说明显示，本次迭代同步重构了多副本一致性协议，支持毫秒级故障切换与跨可用区自动负载均衡。`)
 
-	title2 := NormalizeTitleForDedup("Anthropic七位创始人IPO套现近20亿美元", "腾讯新闻")
-	body2 := BuildTextFingerprint(`问AI · 创始人小幅套现为何仍掌控公司过半投票权? 凤凰网科技讯 11月20日,据TechCrunch报道,Anthropic七位联合创始人在公司首次公开募股中合计出售约2364.86万股股票。按照每股83美元的IPO发行价计算,相关股份价值约19.63亿美元,平均每人套现约2.8亿美元。美国证券交易委员会披露的最终招股书显示,七位创始人此次出售的股份数量相同,均为337.84万股,对应售股金额约2.804亿美元。`)
+	title2 := NormalizeTitleForDedup("星海数据库 3.0 正式发布，带来全新列式引擎", "云端周刊")
+	body2 := BuildTextFingerprint(`问AI · 零拷贝查询通道如何降低分布式集群内存占用? 开源观察讯 11月20日,星海数据库社区正式发布 3.0 长期支持版本,核心引入向量化列式执行引擎与零拷贝查询通道。基准测试数据显示,在十亿级日志表聚合场景下,新版本的平均查询耗时降低约 62%,内存占用下降近一半。社区维护团队披露的架构说明显示,本次迭代同步重构了多副本一致性协议,支持毫秒级故障切换与跨可用区自动负载均衡。`)
 
 	if !FingerprintsNearDuplicate(title1, body1, title2, body2) {
-		t.Fatal("expected syndicated Chinese news articles with punctuation/prefix differences to match as near-duplicates")
+		t.Fatal("expected syndicated Chinese articles with punctuation/prefix differences to match as near-duplicates")
 	}
 
 	// 2. 同稿改标题（门户重起标题或重复拼接标题）仍通过正文强命中识别
-	dupTitle := "英伟达，最新业绩、黄仁勋动向→ - 英伟达，最新业绩、黄仁勋动向→"
+	dupTitle := "星海数据库，最新基准、架构演进→ - 星海数据库，最新基准、架构演进→"
 	if !IsDuplicatedTitle(dupTitle) {
 		t.Fatalf("expected IsDuplicatedTitle(%q) = true", dupTitle)
 	}
-	if IsDuplicatedTitle("英伟达，最新业绩、黄仁勋动向") {
+	if IsDuplicatedTitle("星海数据库，最新基准、架构演进") {
 		t.Fatal("clean title should not be flagged as duplicated")
 	}
-	normDup := NormalizeTitleForDedup(dupTitle, "网易手机")
-	normOrig := NormalizeTitleForDedup("英伟达，最新业绩、黄仁勋动向", "证券时报")
-	normToutiao := NormalizeTitleForDedup("英伟达，最新业绩、黄仁勋动向→ - 今日头条", "今日头条")
-	if !slices.Equal(normDup, normOrig) || !slices.Equal(normToutiao, normOrig) {
-		t.Fatalf("expected normalized titles to match: dup=%v orig=%v toutiao=%v", normDup, normOrig, normToutiao)
+	normDup := NormalizeTitleForDedup(dupTitle, "移动资讯")
+	normOrig := NormalizeTitleForDedup("星海数据库，最新基准、架构演进", "开发日报")
+	normPortal := NormalizeTitleForDedup("星海数据库，最新基准、架构演进→ - 科技头条", "科技头条")
+	if !slices.Equal(normDup, normOrig) || !slices.Equal(normPortal, normOrig) {
+		t.Fatalf("expected normalized titles to match: dup=%v orig=%v portal=%v", normDup, normOrig, normPortal)
 	}
 
-	rewrittenTitle := NormalizeTitleForDedup("突发！AI巨头高管齐抛股套现真相曝光", "财经快讯")
+	rewrittenTitle := NormalizeTitleForDedup("速览！开源存储新引擎如何把查询延迟压低六成", "技术速递")
 	if !FingerprintsNearDuplicate(title1, body1, rewrittenTitle, body2) {
 		t.Fatal("expected verbatim body reprint with rewritten headline to match via body-only gate")
 	}
 
 	// 3. 同一事件独立报道（标题高度相似但正文独立撰写）严禁误杀！
-	titleSina := NormalizeTitleForDedup("史上最大IPO刷新 Anthropic七位创始人套现近20亿美元", "新浪财经")
-	bodySina := BuildTextFingerprint(`Anthropic于美东时间周四登陆美股，本次IPO合计募资813亿美元，其中19.5亿美元由七位创始人出售股份所得。正如此前报道，每位创始人拿出约340万股在本次IPO中发售。不过Anthropic在IPO申报文件中表示，创始人投身这项事业并不完全是为了金钱。截至2026年9月30日的季度数据，Anthropic仅未来12个月算力与基础设施投入承诺就需要707亿美元；到2030年底前，这部分承诺支出需要4516亿美元。`)
-	if FingerprintsNearDuplicate(title1, body1, titleSina, bodySina) {
+	titleIndependent := NormalizeTitleForDedup("性能纪录刷新 星海数据库 3.0 正式发布，带来全新列式引擎", "系统工程报")
+	bodyIndependent := BuildTextFingerprint(`星海数据库项目组于本周四公开 3.0 发行说明，重点聚焦于混合事务分析处理负载的稳定性改进。与此前版本相比，存储层采用分段压缩索引并移除了全局元数据锁瓶颈。不过维护者在升级指南中也提醒，旧版自定义插件需按新接口重新编译，集群滚动升级前建议先在预发环境完成回放校验；针对大规模冷热分层归档场景，官方还提供了独立的迁移工具与校验脚本。`)
+	if FingerprintsNearDuplicate(title1, body1, titleIndependent, bodyIndependent) {
 		t.Fatal("independent report on same event must NOT be collapsed as near-duplicate")
 	}
 
-	// 4. 英文新闻带 Markdown 内链 vs 纯文本的同稿转载匹配
-	enTitleA := NormalizeTitleForDedup("Trump asks Nvidia to give Jensen Huang a second chance - POLITICO", "POLITICO")
-	enBodyA := BuildTextFingerprint("President Donald Trump on Friday implored [Nvidia](https://politico.com/nvidia)'s board to reinstate [Jensen Huang](https://politico.com/huang), the former chief executive who resigned after multiple affairs came to light, arguing that his leadership is crucial for the United States to remain ahead of competitors in the artificial intelligence race during the coming decade.")
-	enTitleB := NormalizeTitleForDedup("Trump asks Nvidia to give Jensen Huang a second chance", "Yahoo News")
-	enBodyB := BuildTextFingerprint("President Donald Trump on Friday implored Nvidia's board to reinstate Jensen Huang, the former chief executive who resigned after multiple affairs came to light, arguing that his leadership is crucial for the United States to remain ahead of competitors in the artificial intelligence race during the coming decade.")
+	// 4. 英文技术报道带 Markdown 内链 vs 纯文本的同稿转载匹配
+	enTitleA := NormalizeTitleForDedup("Cloud Foundation releases OpenMesh 4.2 with zero-copy routing - TechDaily", "TechDaily")
+	enBodyA := BuildTextFingerprint("The [Cloud Foundation](https://techdaily.example/foundation) on Friday announced [OpenMesh 4.2](https://techdaily.example/openmesh), a major networking release introducing zero-copy packet routing and adaptive congestion control, enabling distributed services to cut tail latency across multi-region clusters while lowering memory overhead.")
+	enTitleB := NormalizeTitleForDedup("Cloud Foundation releases OpenMesh 4.2 with zero-copy routing", "DevWire")
+	enBodyB := BuildTextFingerprint("The Cloud Foundation on Friday announced OpenMesh 4.2, a major networking release introducing zero-copy packet routing and adaptive congestion control, enabling distributed services to cut tail latency across multi-region clusters while lowering memory overhead.")
 	if !FingerprintsNearDuplicate(enTitleA, enBodyA, enTitleB, enBodyB) {
 		t.Fatal("expected English syndicated article with inline markdown links to match plain-text copy")
 	}
@@ -83,9 +83,9 @@ func TestFingerprintSyndicatedArticlesAndGuardrails(t *testing.T) {
 }
 
 func TestFrontmatterTitleHygieneAndBodyStripping(t *testing.T) {
-	// 1. 实测真实腾讯云 WSA 收录新浪 .shtml.md 导致的单行 YAML frontmatter + 全文灌入标题
-	wsaDirty := "---title: 史上最大IPO刷新 Anthropic七位创始人套现近20亿美元source: 环球市场播报datetime: 2026-11-20T18:26:1408:00importance: 0canonical_url: https://finance.sina.com.cn/stock/usstock/c/2026-11-20/doc-inizkuqy7097417.shtml--- Anthropic于美东时间周四登陆美股,本次IPO合计募资813亿美元。"
-	if got := CleanResultTitle(wsaDirty); got != "史上最大IPO刷新 Anthropic七位创始人套现近20亿美元" {
+	// 1. 模拟上游收录 .shtml.md 导致的单行 YAML frontmatter + 全文灌入标题
+	wsaDirty := "---title: 性能纪录刷新 星海数据库 3.0 正式发布source: 技术快讯datetime: 2026-11-20T18:26:1408:00importance: 0canonical_url: https://news.example.com/tech/2026-11-20/doc-1001.shtml--- 星海数据库项目组于周四发布 3.0 长期支持版本,核心引入列式引擎。"
+	if got := CleanResultTitle(wsaDirty); got != "性能纪录刷新 星海数据库 3.0 正式发布" {
 		t.Fatalf("expected clean extracted title from inline frontmatter, got %q", got)
 	}
 	if IsCleanResultTitle(wsaDirty) {
@@ -102,7 +102,7 @@ func TestFrontmatterTitleHygieneAndBodyStripping(t *testing.T) {
 	for _, untouched := range []string{
 		"--- Breaking News ---",
 		"Open-source: Complete Reference Guide",
-		"Anthropic announces closing of initial public offering, including full exercise of underwriters’ option to purchase additional shares, and closing of concurrent private placement",
+		"Cloud Foundation announces general availability of distributed runtime 4.2, including zero-copy transport, maintainers’ long-term support policy, and multi-region failover",
 	} {
 		if got := CleanResultTitle(untouched); got != untouched {
 			t.Fatalf("normal title %q was unexpectedly modified to %q", untouched, got)
@@ -119,8 +119,8 @@ func TestFrontmatterTitleHygieneAndBodyStripping(t *testing.T) {
 	}
 
 	// 5. 正文开头 YAML frontmatter 剥离：保留正文高重合，不误剥普通 Markdown 分隔线
-	bodyWithFM := "---\ntitle: 史上最大IPO刷新\nsource: 环球市场播报\ndatetime: 2026-11-20\n---\nAnthropic于美东时间周四登陆美股，本次IPO合计募资813亿美元，其中19.5亿美元由七位创始人出售股份所得。"
-	bodyClean := "Anthropic于美东时间周四登陆美股，本次IPO合计募资813亿美元，其中19.5亿美元由七位创始人出售股份所得。"
+	bodyWithFM := "---\ntitle: 性能纪录刷新\nsource: 技术快讯\ndatetime: 2026-11-20\n---\n星海数据库项目组于周四发布 3.0 长期支持版本，核心引入向量化列式引擎与零拷贝查询通道。"
+	bodyClean := "星海数据库项目组于周四发布 3.0 长期支持版本，核心引入向量化列式引擎与零拷贝查询通道。"
 	if !FingerprintsNearDuplicate(nil, BuildTextFingerprint(bodyWithFM), nil, BuildTextFingerprint(bodyClean)) {
 		t.Fatal("body with leading YAML frontmatter should match clean body after stripping")
 	}
@@ -133,17 +133,17 @@ func TestFrontmatterTitleHygieneAndBodyStripping(t *testing.T) {
 		t.Fatal("multiline text without standalone closing --- line must not match inline ---")
 	}
 
-	// 6. Summary/Snippet 窄口剥离真实 .shtml.md 单行 frontmatter（含前导 BOM），严防单行散文误剥与 HTML 二次反转义
-	wscnSummary := "\ufeff--- title: 史上最大IPO周四上市! source: 市场资讯 datetime: 2026-11-19T09:42:05+08:00 importance: 0 canonical_url: https://finance.sina.com.cn/doc.shtml --- 来源:华尔街见闻 正文开始。"
-	if got := CleanResultSummary(wscnSummary); got != "来源:华尔街见闻 正文开始。" {
+	// 6. Summary/Snippet 窄口剥离 .shtml.md 单行 frontmatter（含前导 BOM），严防单行散文误剥与 HTML 二次反转义
+	wscnSummary := "\ufeff--- title: 星海数据库 3.0 周四发布! source: 社区资讯 datetime: 2026-11-19T09:42:05+08:00 importance: 0 canonical_url: https://news.example.com/doc.shtml --- 来源:开源周刊 正文开始。"
+	if got := CleanResultSummary(wscnSummary); got != "来源:开源周刊 正文开始。" {
 		t.Fatalf("expected inline YAML frontmatter stripped from summary, got %q", got)
 	}
-	if got := CleanResultSnippet(wscnSummary); got != "来源:华尔街见闻 正文开始。" {
+	if got := CleanResultSnippet(wscnSummary); got != "来源:开源周刊 正文开始。" {
 		t.Fatalf("expected inline YAML frontmatter stripped from snippet, got %q", got)
 	}
 	for _, prose := range []string{
 		"--- Reminder: check the source: docs --- Next paragraph",
-		"--- source: Reuters --- Stocks rose 5% today.",
+		"--- source: NewsWire --- Benchmarks improved 5% today.",
 		"--- title: Only frontmatter without trailing body ---",
 	} {
 		if got := CleanResultSummary(prose); got != prose {
@@ -184,17 +184,17 @@ func TestCJKTradToSimpFingerprintFolding(t *testing.T) {
 		}
 	}
 	if !slices.Equal(
-		NormalizeTitleForDedup("特朗普吁辉达让黄仁勋回任 - 星島頭條", "星岛头条"),
-		NormalizeTitleForDedup("特朗普籲輝達讓黃仁勳回任", "星島頭條"),
+		NormalizeTitleForDedup("开源网络协议栈发布新内核 优化并发吞吐 - 科技日報", "科技日报"),
+		NormalizeTitleForDedup("開源網絡協議棧發布新內核 優化並發吞吐", "科技日報"),
 	) {
 		t.Fatal("expected Traditional/Simplified site suffix to strip consistently")
 	}
 
-	// 2. 实测真实简繁同稿镜像（星岛头条 3639517 简体版 vs 繁体版）必须精准识别为近重复
-	stTitleSimp := NormalizeTitleForDedup("特朗普吁辉达让黄仁勋回任 称习近平赞他是人才 黄同意赴美国会作证", "星島頭條")
-	stBodySimp := BuildTextFingerprint("美国总统特朗普再度表态，力挺黄仁勋重返辉达，表明希望黄仁勋郑重道歉后回去工作，并呼吁辉达应给这位全球顶尖人才第2次机会。特朗普还透露，曾跟中国国家主席习近平谈及黄仁勋事件，对方也称赞黄是杰出人才。与此同时，黄仁勋已同意出席参议院公开听证会作证。")
-	stTitleTrad := NormalizeTitleForDedup("特朗普籲輝達讓黃仁勳回任 稱習近平讚他是人才 黃同意赴美國會作證", "星島頭條")
-	stBodyTrad := BuildTextFingerprint("美國總統特朗普再度表態，力挺黃仁勳重返輝達，表明希望黃仁勳鄭重道歉後回去工作，並呼籲輝達應給這位全球頂尖人才第2次機會。特朗普還透露，曾跟中國國家主席習近平談及黃仁勳事件，對方也稱讚黃是傑出人才。與此同時，黃仁勳已同意出席參議院公開聽證會作證。")
+	// 2. 简繁同稿镜像（简体版 vs 繁体版）必须精准识别为近重复
+	stTitleSimp := NormalizeTitleForDedup("开源网络协议栈发布新内核 支持零拷贝转发 实测延迟显著降低", "科技日報")
+	stBodySimp := BuildTextFingerprint("开源网络基金会近日正式发布新一代协议栈内核，全面重构数据平面与异步调度模块，呼吁生态组件尽快完成接口适配以获得更高吞吐。维护团队还透露，新内核已完成跨区域大规模压力测试，在复杂网络环境下依然保持稳定响应。与此同时，开发文档与迁移指南已同步上线社区官网供查阅。")
+	stTitleTrad := NormalizeTitleForDedup("開源網絡協議棧發布新內核 支持零拷貝轉發 實測延遲顯著降低", "科技日報")
+	stBodyTrad := BuildTextFingerprint("開源網絡基金會近日正式發布新一代協議棧內核，全面重構數據平面與異步調度模塊，呼籲生態組件盡快完成接口適配以獲得更高吞吐。維護團隊還透露，新內核已完成跨區域大規模壓力測試，在複雜網絡環境下依然保持穩定響應。與此同時，開發文檔與遷移指南已同步上線社區官網供查閱。")
 	if !slices.Equal(stTitleSimp, stTitleTrad) {
 		t.Fatalf("expected Simplified/Traditional mirrored headlines to fold identically: simp=%v trad=%v", stTitleSimp, stTitleTrad)
 	}
@@ -202,18 +202,18 @@ func TestCJKTradToSimpFingerprintFolding(t *testing.T) {
 		t.Fatal("expected Simplified and Traditional mirror copies of the same article to match")
 	}
 
-	// 3. 实测中新网繁体 vs 网易简体转载同稿匹配，而不同报道（即便同主题含繁简）绝不误合并
-	cnTitleTrad := NormalizeTitleForDedup("Anthropic聯合創始人擬IPO套現116.73億元", "中国新闻网")
-	cnBodyTrad := BuildTextFingerprint("中新經緯11月11日電 彭博社11日消息，美國人工智能公司Anthropic的七位聯合創始人將在近期IPO中共同出售價值17.5億美元（約合人民幣116.73億元）的股票，每位創始人預計套現約2.5億美元。")
-	cnTitleSimp := NormalizeTitleForDedup("Anthropic联合创始人拟IPO套现116.73亿元", "网易订阅")
-	cnBodySimp := BuildTextFingerprint("中新经纬11月11日电 彭博社11日消息，美国人工智能公司Anthropic的七位联合创始人将在近期IPO中共同出售价值17.5亿美元（约合人民币116.73亿元）的股票，每位创始人预计套现约2.5亿美元。")
+	// 3. 繁体快讯 vs 简体转载同稿匹配，而不同报道（即便同主题含繁简）绝不误合并
+	cnTitleTrad := NormalizeTitleForDedup("星海數據庫開源引擎完成跨雲基準測試 吞吐提升三倍", "開源資訊網")
+	cnBodyTrad := BuildTextFingerprint("技術快訊11月11日電 據社區評測報告消息，開源分布式數據庫星海引擎在最新跨雲基準測試中將查詢吞吐量提升至每秒百萬級別，單節點內存開銷較上一版本降低約四成。")
+	cnTitleSimp := NormalizeTitleForDedup("星海数据库开源引擎完成跨云基准测试 吞吐提升三倍", "开发订阅")
+	cnBodySimp := BuildTextFingerprint("技术快讯11月11日电 据社区评测报告消息，开源分布式数据库星海引擎在最新跨云基准测试中将查询吞吐量提升至每秒百万级别，单节点内存开销较上一版本降低约四成。")
 	if !FingerprintsNearDuplicate(cnTitleTrad, cnBodyTrad, cnTitleSimp, cnBodySimp) {
-		t.Fatal("expected Traditional ChinaNews and Simplified NetEase reprint to match")
+		t.Fatal("expected Traditional and Simplified syndicated reprints to match")
 	}
 
-	hkOtherTitle := NormalizeTitleForDedup("Anthropic上市令員工一夜成富豪 7名創辦人套現156億", "香港商报")
-	hkOtherBody := BuildTextFingerprint("Anthropic股票掛牌，絕大多數員工一夕間成百萬美元富翁，有數百人身家甚至破1億美元。這批新富豪恐怕很快將令原已瘋漲的三藩市灣區房價再攀高，截至9月員工總數為5300人。")
-	if FingerprintsNearDuplicate(cnTitleSimp, cnBodySimp, hkOtherTitle, hkOtherBody) {
+	otherTitle := NormalizeTitleForDedup("星海數據庫社區公佈年度路線圖 計畫新增向量檢索與冷熱分層", "雲端週報")
+	otherBody := BuildTextFingerprint("星海數據庫維護委員會發佈年度規劃，確認未來兩個季度將重點補齊向量索引與對象存儲冷熱分層功能，並擴大自動化回歸測試集群規模，截至目前已收錄超過五千條邊界測試用例。")
+	if FingerprintsNearDuplicate(cnTitleSimp, cnBodySimp, otherTitle, otherBody) {
 		t.Fatal("distinct Traditional article on same topic must NOT be collapsed")
 	}
 }

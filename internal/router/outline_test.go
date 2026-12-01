@@ -90,7 +90,7 @@ func TestFenceAwareSliceOutlineSectionAndMatchViews(t *testing.T) {
 }
 
 func TestEffectiveGoInlineBacktickRegression(t *testing.T) {
-	// 复现 effective_go 第 31 行行首单反引号导致的围栏奇偶性翻转缺陷（P1-01）。
+	// 复现 effective_go 第 31 行行首单反引号导致的围栏奇偶性翻转缺陷。
 	doc := strings.Join([]string{
 		"## Introduction",
 		"Overview text.",

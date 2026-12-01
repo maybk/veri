@@ -381,16 +381,16 @@ func TestModelErrorAndFreshnessEdges(t *testing.T) {
 	}
 
 	// 验证上游 .md 端点将 YAML frontmatter + 正文误灌入标题/摘要时能窄口清理，但 Content 必须原样保留 frontmatter
-	fmBlock := "---\ntitle: 史上最大IPO刷新\nsource: 新浪财经\ncanonical_url: https://finance.sina.com.cn/a.shtml\n---\n正文内容很长很长"
+	fmBlock := "---\ntitle: 开源引擎发布新版本\nsource: 技术资讯\ncanonical_url: https://news.example.com/a.shtml\n---\n正文内容很长很长"
 	rFM := Result{
-		Title:   "---title: 史上最大IPO刷新source: 新浪财经canonical_url: https://finance.sina.com.cn/a.shtml--- 正文内容很长很长",
-		URL:     "https://finance.sina.com.cn/a.shtml.md",
+		Title:   "---title: 开源引擎发布新版本source: 技术资讯canonical_url: https://news.example.com/a.shtml--- 正文内容很长很长",
+		URL:     "https://news.example.com/a.shtml.md",
 		Snippet: fmBlock,
 		Summary: fmBlock,
 		Content: fmBlock,
 	}
 	AlignResultDetail(&rFM, DetailContent, false)
-	if rFM.Title != "史上最大IPO刷新" || rFM.Summary != "正文内容很长很长" || rFM.Snippet != "正文内容很长很长" {
+	if rFM.Title != "开源引擎发布新版本" || rFM.Summary != "正文内容很长很长" || rFM.Snippet != "正文内容很长很长" {
 		t.Fatalf("expected frontmatter stripped from title/summary/snippet, got title=%q summary=%q snippet=%q", rFM.Title, rFM.Summary, rFM.Snippet)
 	}
 	if !strings.HasPrefix(rFM.Content, "---\ntitle:") {

@@ -8,9 +8,9 @@
       {
         "Title": "RAG 评测方法综述",
         "ContentType": "Answer",
-        "ContentID": "1903044959663284716",
+        "ContentID": "200001",
         "ContentText": "本文介绍了主流 RAG 评测框架，包括 RAGAS 与 TruLens。",
-        "Url": "https://www.zhihu.com/answer/1903044959663284716?utm_medium=openapi_platform&utm_source=c2f012356e63",
+        "Url": "https://www.zhihu.com/answer/200001?utm_medium=openapi_platform&utm_source=example_app",
         "CommentCount": 22,
         "VoteUpCount": 256,
         "AuthorName": "知乎答主",

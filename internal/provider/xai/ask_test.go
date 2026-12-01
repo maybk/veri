@@ -629,7 +629,7 @@ func TestXPostIDAndAliasMatch(t *testing.T) {
 }
 
 func TestAskDedupsXPostAliasesAcrossCitedAndConsulted(t *testing.T) {
-	text := "Developers praise generic methods.[[1]](https://x.com/johncodes/status/2125665125063692373)"
+	text := "Developers praise generic methods.[[1]](https://x.com/golang/status/2125665125063692373)"
 	start := len([]rune("Developers praise generic methods."))
 	end := len([]rune(text))
 	payload, err := json.Marshal(map[string]any{
@@ -648,7 +648,7 @@ func TestAskDedupsXPostAliasesAcrossCitedAndConsulted(t *testing.T) {
 						"sources": []map[string]string{
 							{"type": "url", "url": "https://x.com/i/status/2125665125063692373"},
 							{"type": "url", "url": "https://x.com/i/status/2126377779226956054"},
-							{"type": "url", "url": "https://x.com/hazyhaarlab/status/2126377779226956054"},
+							{"type": "url", "url": "https://x.com/exampledev/status/2126377779226956054"},
 							{"type": "url", "url": "https://go.dev/blog/go1.27"},
 						},
 					},
@@ -664,7 +664,7 @@ func TestAskDedupsXPostAliasesAcrossCitedAndConsulted(t *testing.T) {
 							"annotations": []map[string]any{
 								{
 									"type":        "url_citation",
-									"url":         "https://x.com/johncodes/status/2125665125063692373",
+									"url":         "https://x.com/golang/status/2125665125063692373",
 									"start_index": start,
 									"end_index":   end,
 									"title":       "1",
@@ -706,7 +706,7 @@ func TestAskDedupsXPostAliasesAcrossCitedAndConsulted(t *testing.T) {
 	if len(out.Citations) != 3 {
 		t.Fatalf("expected 3 deduplicated citations (1 cited X + 1 consulted X + 1 web), got %d: %+v", len(out.Citations), out.Citations)
 	}
-	if !out.Citations[0].Cited || out.Citations[0].Index != 1 || out.Citations[0].URL != "https://x.com/johncodes/status/2125665125063692373" || out.Citations[0].Source != "x" || out.Citations[0].Published == nil {
+	if !out.Citations[0].Cited || out.Citations[0].Index != 1 || out.Citations[0].URL != "https://x.com/golang/status/2125665125063692373" || out.Citations[0].Source != "x" || out.Citations[0].Published == nil {
 		t.Fatalf("unexpected cited X entry: %+v", out.Citations[0])
 	}
 	if out.Citations[1].Cited || out.Citations[1].URL != "https://x.com/i/status/2126377779226956054" || out.Citations[1].Source != "x" || out.Citations[1].Published == nil {
