@@ -158,9 +158,16 @@ tasks:
       - go test -v -tags live {{if .RUN}}-run "{{.RUN}}"{{end}} ./internal/provider/...
 
   lint:
-    desc: 运行静态代码检查与漏洞扫描（未预装工具时自动通过 go run 执行）
+    desc: 运行 go vet、golangci-lint 与 govulncheck（未预装工具时自动通过 go run 执行）
     cmds:
-      - go vet ./...
+      - cmd: |
+          for target in linux/amd64 darwin/arm64 windows/amd64; do
+            goos="${target%/*}"
+            goarch="${target#*/}"
+            printf '==> go vet (%s/%s)\n' "$goos" "$goarch"
+            GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 go vet ./...
+          done
+        silent: true
       - cmd: |
           lint_ver="$(golangci-lint --version 2>/dev/null || true)"
           case "$lint_ver" in

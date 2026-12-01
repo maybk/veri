@@ -53,9 +53,21 @@ for target in \
   linux-arm64.tar.gz \
   windows-amd64.zip \
   windows-arm64.zip; do
-  grep -Fq "$target" "$build_workflow"
   grep -Fq "$target" "$rolling_workflow"
 done
+
+grep -Fq 'darwin-arm64.tar.gz' "$build_workflow"
+grep -Fq 'darwin-amd64.tar.gz' "$build_workflow"
+linux_build_job="$(awk '/^  linux:/,/^  windows:/' "$build_workflow")"
+grep -Fq 'arch: amd64' <<<"$linux_build_job"
+grep -Fq 'arch: arm64' <<<"$linux_build_job"
+grep -Fq 'linux-$TARGET_ARCH.tar.gz' <<<"$linux_build_job"
+grep -Fq 'linux-${{ matrix.arch }}.tar.gz' <<<"$linux_build_job"
+windows_build_job="$(awk '/^  windows:/,0' "$build_workflow")"
+grep -Fq 'arch: amd64' <<<"$windows_build_job"
+grep -Fq 'arch: arm64' <<<"$windows_build_job"
+grep -Fq 'windows-$($env:TARGET_ARCH).zip' <<<"$windows_build_job"
+grep -Fq 'windows-${{ matrix.arch }}.zip' <<<"$windows_build_job"
 
 # 2. 离线状态机行为测试：提取 rolling.yml 的 Validate source commit 脚本并覆盖全部 8 类分支状态
 tmp_dir="$(mktemp -d)"

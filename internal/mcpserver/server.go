@@ -349,7 +349,7 @@ func buildToolCallResult[T any](ok bool, out T, text string) (*mcp.CallToolResul
 		IsError: !ok,
 		Content: []mcp.Content{&mcp.TextContent{Text: text}},
 	}
-	// 当 IsError 为 true 时主动预设 StructuredContent，前瞻兼容 mcp-go-sdk v1.9.0+ 在错误结果时忽略返回值 Out 的行为。
+	// 当 IsError 为 true 时主动预设 StructuredContent，兼容 mcp-go-sdk v1.9.0+ 在错误结果时忽略返回值 Out 的行为。
 	if !ok {
 		res.StructuredContent = out
 	}

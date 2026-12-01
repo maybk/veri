@@ -7,7 +7,7 @@ on the following pure-Go open-source software under permissive licenses:
 
 ## 1. Model Context Protocol Go SDK
 
-- **Module**: `github.com/modelcontextprotocol/go-sdk` (`v1.8.0`)
+- **Module**: `github.com/modelcontextprotocol/go-sdk` (`v1.9.0`)
 - **Scope**: `internal/mcpserver` (MCP server protocol and transport)
 - **License**: Apache-2.0 / MIT License
 

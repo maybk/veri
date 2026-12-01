@@ -11,6 +11,6 @@
 
 ## 维护规范
 
-- **固定 Commit SHA**：所有第三方 GitHub Actions 必须锁定到完整 40 位提交哈希并附带版本注释，由 Dependabot 按周分组更新。
+- **固定 Commit SHA**：所有第三方 GitHub Actions 必须锁定到完整 40 位提交哈希并附带版本注释，由 Dependabot 按周分组更新（含 7 天冷却期）。
 - **最小权限与防抖重试**：工作流默认声明 `permissions: contents: read`，无需 Git 远端凭据的 `actions/checkout` 显式关闭 `persist-credentials: false`；产物上传均设 `overwrite: true`，跨 Job 下载配置失败清理重试。
 - **草稿门禁**：发布产物必须先通过 `SHA256SUMS.txt` 校验并上传至 Draft Release 核验数量与文件名后才公开。

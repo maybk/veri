@@ -127,13 +127,14 @@ fi
 # 4. 校验 release-assets.yml 覆盖三端原生架构 Runner 及静态链接/竞态测试/归档完整性验证
 for required_runner in \
   'runs-on: macos-latest' \
-  'runs-on: ubuntu-24.04' \
-  'runs-on: ubuntu-24.04-arm' \
-  'runs-on: windows-latest' \
-  'runs-on: windows-11-arm' \
+  'runner: ubuntu-24.04' \
+  'runner: ubuntu-24.04-arm' \
+  'runner: windows-latest' \
+  'runner: windows-11-arm' \
   'go-version-file: go.mod' \
   'CGO_ENABLED: "0"' \
   'CGO_ENABLED=1 go test -race ./...' \
+  'vtool -show-build "$stage/veri"' \
   '--uname "" --gname ""' \
   '--owner=0 --group=0 --numeric-owner'; do
   if ! grep -Fq -- "$required_runner" "$release_assets_workflow"; then
@@ -142,22 +143,46 @@ for required_runner in \
   fi
 done
 
-win_amd64_job="$(awk '/^  windows-amd64:/,/^  windows-arm64:/' "$release_assets_workflow")"
-if [ "$(grep -Fc '$PSNativeCommandUseErrorActionPreference = $true' <<<"$win_amd64_job")" -ne 2 ] ||
-  ! grep -Fq '$env:CGO_ENABLED = "1"' <<<"$win_amd64_job" ||
-  ! grep -Fq 'go test -race ./...' <<<"$win_amd64_job" ||
-  ! grep -Fq 'System.IO.Compression.ZipFile' <<<"$win_amd64_job" ||
-  ! grep -Fq 'foreach ($reqEntry in @("veri.exe", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.en.md", "skills/veri/SKILL.md"))' <<<"$win_amd64_job"; then
-  echo "release-assets.yml windows-amd64 must fail fast on native commands, run -race tests, and verify all 6 ZIP archive entries" >&2
+linux_job="$(awk '/^  linux:/,/^  windows:/' "$release_assets_workflow")"
+if ! grep -Fq 'arch: amd64' <<<"$linux_job" ||
+  ! grep -Fq 'arch: arm64' <<<"$linux_job" ||
+  ! grep -Fq 'runner: ubuntu-24.04' <<<"$linux_job" ||
+  ! grep -Fq 'runner: ubuntu-24.04-arm' <<<"$linux_job" ||
+  ! grep -Fq 'if ldd "$stage/veri" >/dev/null 2>&1; then' <<<"$linux_job" ||
+  ! grep -Fq 'CGO_ENABLED=1 go test -race ./...' <<<"$linux_job" ||
+  ! grep -Fq 'name: release-linux-${{ matrix.arch }}' <<<"$linux_job" ||
+  ! grep -Fq 'for req_entry in veri LICENSE THIRD_PARTY_NOTICES.md README.md README.en.md skills/veri/SKILL.md; do' <<<"$linux_job"; then
+  echo "release-assets.yml linux matrix must cover amd64/arm64 native runners, static linkage check, -race tests, and all 6 tar.gz entries" >&2
   exit 1
 fi
 
-win_arm64_job="$(awk '/^  windows-arm64:/,0' "$release_assets_workflow")"
-if [ "$(grep -Fc '$PSNativeCommandUseErrorActionPreference = $true' <<<"$win_arm64_job")" -ne 2 ] ||
-  ! grep -Fq 'go test ./...' <<<"$win_arm64_job" ||
-  ! grep -Fq 'System.IO.Compression.ZipFile' <<<"$win_arm64_job" ||
-  ! grep -Fq 'foreach ($reqEntry in @("veri.exe", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.en.md", "skills/veri/SKILL.md"))' <<<"$win_arm64_job"; then
-  echo "release-assets.yml windows-arm64 must fail fast on native commands, run native tests, and verify all 6 ZIP archive entries" >&2
+pwsh_inline_count="$(awk '
+  /^[[:space:]]+shell:[[:space:]]*pwsh[[:space:]]*$/ { in_pwsh = 1; next }
+  in_pwsh && /^[[:space:]]+run:[[:space:]]*\|[[:space:]]*$/ { count++; in_pwsh = 0; next }
+  { in_pwsh = 0 }
+  END { print count + 0 }
+' "$release_assets_workflow")"
+pwsh_stop_count="$(grep -Fc '$ErrorActionPreference = "Stop"' "$release_assets_workflow")"
+pwsh_native_count="$(grep -Fc '$PSNativeCommandUseErrorActionPreference = $true' "$release_assets_workflow")"
+if [ "$pwsh_inline_count" -eq 0 ] || [ "$pwsh_stop_count" -ne "$pwsh_inline_count" ] || [ "$pwsh_native_count" -ne "$pwsh_inline_count" ]; then
+  echo "every inline shell: pwsh block in release-assets.yml must set both ErrorActionPreference=Stop and PSNativeCommandUseErrorActionPreference=\$true (inline=${pwsh_inline_count}, stop=${pwsh_stop_count}, native=${pwsh_native_count})" >&2
+  exit 1
+fi
+
+windows_job="$(awk '/^  windows:/,0' "$release_assets_workflow")"
+if ! grep -Fq 'arch: amd64' <<<"$windows_job" ||
+  ! grep -Fq 'arch: arm64' <<<"$windows_job" ||
+  ! grep -Fq 'runner: windows-latest' <<<"$windows_job" ||
+  ! grep -Fq 'runner: windows-11-arm' <<<"$windows_job" ||
+  ! grep -Fq 'race: true' <<<"$windows_job" ||
+  ! grep -Fq 'race: false' <<<"$windows_job" ||
+  ! grep -Fq '$env:CGO_ENABLED = "1"' <<<"$windows_job" ||
+  ! grep -Fq 'go test -race ./...' <<<"$windows_job" ||
+  ! grep -Fq 'go test ./...' <<<"$windows_job" ||
+  ! grep -Fq 'System.IO.Compression.ZipFile' <<<"$windows_job" ||
+  ! grep -Fq 'name: release-windows-${{ matrix.arch }}' <<<"$windows_job" ||
+  ! grep -Fq 'foreach ($reqEntry in @("veri.exe", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.en.md", "skills/veri/SKILL.md"))' <<<"$windows_job"; then
+  echo "release-assets.yml windows matrix must fail fast on native commands, run amd64 -race and arm64 native tests, and verify all 6 ZIP archive entries" >&2
   exit 1
 fi
 
@@ -498,8 +523,15 @@ test -s "$dependabot_config"
 grep -Fq 'package-ecosystem: "github-actions"' "$dependabot_config"
 grep -Fq 'package-ecosystem: "gomod"' "$dependabot_config"
 grep -Fq 'interval: "weekly"' "$dependabot_config"
+if [ "$(grep -Fc 'cooldown:' "$dependabot_config")" -ne 2 ] ||
+  [ "$(grep -Ec '^[[:space:]]+default-days:[[:space:]]*[0-9]+$' "$dependabot_config")" -ne 2 ]; then
+  echo "dependabot.yml must configure cooldown.default-days for both github-actions and gomod" >&2
+  exit 1
+fi
 test -s "$repo_root/Taskfile.yml"
 grep -Fq "task: lint" "$repo_root/Taskfile.yml"
+grep -Fq 'for target in linux/amd64 darwin/arm64 windows/amd64; do' "$repo_root/Taskfile.yml"
+grep -Fq 'GOOS="$goos" GOARCH="$goarch" CGO_ENABLED=0 go vet ./...' "$repo_root/Taskfile.yml"
 grep -Fq "golangci-lint --version" "$repo_root/Taskfile.yml"
 grep -Fq "golangci-lint run" "$repo_root/Taskfile.yml"
 grep -Fq "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@" "$repo_root/Taskfile.yml"
@@ -534,8 +566,25 @@ for test_script in "$repo_root"/scripts/test_*.sh; do
   fi
 done
 test -s "$repo_root/build/Taskfile.yml"
+if grep -Fq 'DEFAULT_APP_NAME:' "$repo_root/build/Taskfile.yml"; then
+  echo "build/Taskfile.yml must inherit APP_NAME from root Taskfile.yml instead of duplicating DEFAULT_APP_NAME" >&2
+  exit 1
+fi
 grep -Fq -- '--owner=0 --group=0 --numeric-owner' "$repo_root/build/Taskfile.yml"
 grep -Fq -- '--uname "" --gname ""' "$repo_root/build/Taskfile.yml"
+if grep -Fq 'if [ -f "$doc" ]; then' "$repo_root/build/Taskfile.yml" ||
+  grep -Fq 'if (Test-Path -LiteralPath $f)' "$repo_root/build/Taskfile.yml" ||
+  [ "$(grep -Fc 'missing required archive file:' "$repo_root/build/Taskfile.yml")" -ne 8 ]; then
+  echo "build/Taskfile.yml must fail fast when any required archive doc or skill file is missing" >&2
+  exit 1
+fi
+for archive_doc in LICENSE THIRD_PARTY_NOTICES.md README.md README.en.md; do
+  if ! grep -Fq "$archive_doc" "$repo_root/build/Taskfile.yml" ||
+    ! grep -Fq "$archive_doc" "$release_assets_workflow"; then
+    echo "Archive file list mismatch for $archive_doc between build/Taskfile.yml and release-assets.yml" >&2
+    exit 1
+  fi
+done
 if [ "$(grep -Fc 'if ($LASTEXITCODE -ne 0)' "$repo_root/build/Taskfile.yml")" -lt 3 ] ||
   ! grep -Fq 'System.Text.UTF8Encoding($false)' "$repo_root/build/Taskfile.yml" ||
   ! grep -Fq '{{.ARGS | default .CLI_ARGS}}' "$repo_root/Taskfile.yml"; then
@@ -547,3 +596,39 @@ test -s "$repo_root/build/linux/Taskfile.yml"
 test -s "$repo_root/build/windows/Taskfile.yml"
 test ! -e "$repo_root/.goreleaser.yaml"
 test ! -e "$repo_root/scripts/render_package_manifests.sh"
+
+# 8. 校验 THIRD_PARTY_NOTICES.md 中标注的具体依赖版本与 go.mod 严格一致
+notice_checked=0
+while IFS= read -r entry; do
+  [ -n "$entry" ] || continue
+  mod="$(printf '%s' "$entry" | sed -E 's/^`([^`]+)` \(`([^`]+)`\)$/\1/')"
+  notice_ver="$(printf '%s' "$entry" | sed -E 's/^`([^`]+)` \(`([^`]+)`\)$/\2/')"
+  gomod_ver="$(awk -v m="$mod" '$1 == m { print $2; exit }' "$repo_root/go.mod")"
+  if [ -z "$gomod_ver" ] || [ "$gomod_ver" != "$notice_ver" ]; then
+    echo "THIRD_PARTY_NOTICES.md version mismatch for $mod: notices=$notice_ver, go.mod=${gomod_ver:-<missing>}" >&2
+    exit 1
+  fi
+  notice_checked=$((notice_checked + 1))
+done < <(grep -Eo '`[^`]+` \(`v[0-9]+\.[0-9]+\.[0-9]+[^`]*`\)' "$repo_root/THIRD_PARTY_NOTICES.md")
+if [ "$notice_checked" -lt 4 ]; then
+  echo "Expected at least 4 versioned modules in THIRD_PARTY_NOTICES.md, got $notice_checked" >&2
+  exit 1
+fi
+
+# 9. 校验 macOS 最低版本声明在发布说明、双语 README 与 darwin 产物校验之间保持一致
+macos_min="$(sed -En 's/.*<td>macOS ([0-9]+\.[0-9]+(\.[0-9]+)?)\+<\/td>.*/\1/p' "$repo_root/scripts/render_release_notes.sh" | head -n 1)"
+if [ -z "$macos_min" ]; then
+  echo "Failed to extract macOS minimum version from scripts/render_release_notes.sh" >&2
+  exit 1
+fi
+for readme in "$repo_root/README.md" "$repo_root/README.en.md"; do
+  if ! grep -Fq "macOS-${macos_min}+" "$readme" || ! grep -Fq "macOS ${macos_min}" "$readme"; then
+    echo "${readme#"$repo_root/"} must stay aligned with macOS ${macos_min}+ from scripts/render_release_notes.sh" >&2
+    exit 1
+  fi
+done
+if ! grep -Fq 'vtool -show-build "$stage/veri"' "$release_assets_workflow" ||
+  ! grep -Fq 'scripts/render_release_notes.sh' "$release_assets_workflow"; then
+  echo "release-assets.yml darwin job must verify Mach-O minos via vtool against scripts/render_release_notes.sh" >&2
+  exit 1
+fi

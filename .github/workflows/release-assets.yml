@@ -58,6 +58,11 @@ jobs:
           mkdir -p dist
           short_commit="$(git rev-parse --short=12 HEAD)"
           build_date="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+          expected_macos_min="$(sed -En 's/.*<td>macOS ([0-9]+\.[0-9]+(\.[0-9]+)?)\+<\/td>.*/\1/p' scripts/render_release_notes.sh | head -n 1)"
+          if [ -z "$expected_macos_min" ]; then
+            echo "Failed to read expected macOS minimum version from scripts/render_release_notes.sh" >&2
+            exit 1
+          fi
           for arch in arm64 amd64; do
             stage="$RUNNER_TEMP/veri-darwin-$arch"
             rm -rf "$stage"
@@ -69,6 +74,14 @@ jobs:
             grep -Fq "GOOS=darwin" <<<"$meta"
             grep -Fq "GOARCH=$arch" <<<"$meta"
             grep -Fq "CGO_ENABLED=0" <<<"$meta"
+            actual_macos_min="$(vtool -show-build "$stage/veri" | awk '$1 == "minos" { print $2; exit }')"
+            if [[ "$actual_macos_min" =~ ^([0-9]+\.[0-9]+)\.0$ ]]; then
+              actual_macos_min="${BASH_REMATCH[1]}"
+            fi
+            if [ "$actual_macos_min" != "$expected_macos_min" ]; then
+              echo "Expected Mach-O minos $expected_macos_min for darwin/$arch, got: ${actual_macos_min:-<missing>}" >&2
+              exit 1
+            fi
             if [ "$arch" = "arm64" ]; then
               "$stage/veri" version | grep -Fq "veri $APP_VERSION"
               "$stage/veri" providers --json >/dev/null
@@ -79,11 +92,9 @@ jobs:
               cp "$doc" "$stage/"
               items+=("$doc")
             done
-            if [ -f skills/veri/SKILL.md ]; then
-              mkdir -p "$stage/skills/veri"
-              cp skills/veri/SKILL.md "$stage/skills/veri/SKILL.md"
-              items+=("skills")
-            fi
+            mkdir -p "$stage/skills/veri"
+            cp skills/veri/SKILL.md "$stage/skills/veri/SKILL.md"
+            items+=("skills")
             archive="dist/veri-$APP_VERSION-darwin-$arch.tar.gz"
             (cd "$stage" && COPYFILE_DISABLE=1 tar --uid 0 --gid 0 --uname "" --gname "" -czf "$GITHUB_WORKSPACE/$archive" "${items[@]}")
             test -s "$archive"
@@ -104,13 +115,22 @@ jobs:
           retention-days: ${{ inputs.retention_days }}
           overwrite: true
 
-  linux-amd64:
-    name: Build & test Linux archive (amd64)
-    runs-on: ubuntu-24.04
+  linux:
+    name: Build & test Linux archive (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
     env:
       APP_VERSION: ${{ inputs.version }}
       CGO_ENABLED: "0"
+      TARGET_ARCH: ${{ matrix.arch }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -124,33 +144,33 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run native Linux amd64 analysis and test suite
+      - name: Run native Linux analysis and test suite
         shell: bash
         run: |
           set -euo pipefail
-          if [ "$(go env GOARCH)" != "amd64" ]; then
-            echo "Expected native amd64 Go toolchain on ubuntu-24.04, got: $(go env GOARCH)" >&2
+          if [ "$(go env GOARCH)" != "$TARGET_ARCH" ]; then
+            echo "Expected native $TARGET_ARCH Go toolchain, got: $(go env GOARCH)" >&2
             exit 1
           fi
           go vet ./...
           CGO_ENABLED=1 go test -race ./...
 
-      - name: Build, smoke-test, and package linux amd64 archive
+      - name: Build, smoke-test, and package Linux archive
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p dist
           short_commit="$(git rev-parse --short=12 HEAD)"
           build_date="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-          stage="$RUNNER_TEMP/veri-linux-amd64"
+          stage="$RUNNER_TEMP/veri-linux-$TARGET_ARCH"
           rm -rf "$stage"
           mkdir -p "$stage"
-          GOOS=linux GOARCH=amd64 go build -trimpath \
+          GOOS=linux GOARCH="$TARGET_ARCH" go build -trimpath \
             -ldflags "-s -w -X main.version=$APP_VERSION -X main.commit=$short_commit -X main.buildDate=$build_date" \
             -o "$stage/veri" .
           meta="$(go version -m "$stage/veri")"
           grep -Fq "GOOS=linux" <<<"$meta"
-          grep -Fq "GOARCH=amd64" <<<"$meta"
+          grep -Fq "GOARCH=$TARGET_ARCH" <<<"$meta"
           grep -Fq "CGO_ENABLED=0" <<<"$meta"
           if ldd "$stage/veri" >/dev/null 2>&1; then
             echo "Expected static Linux binary without dynamic libc linkage" >&2
@@ -164,12 +184,10 @@ jobs:
             cp "$doc" "$stage/"
             items+=("$doc")
           done
-          if [ -f skills/veri/SKILL.md ]; then
-            mkdir -p "$stage/skills/veri"
-            cp skills/veri/SKILL.md "$stage/skills/veri/SKILL.md"
-            items+=("skills")
-          fi
-          archive="dist/veri-$APP_VERSION-linux-amd64.tar.gz"
+          mkdir -p "$stage/skills/veri"
+          cp skills/veri/SKILL.md "$stage/skills/veri/SKILL.md"
+          items+=("skills")
+          archive="dist/veri-$APP_VERSION-linux-$TARGET_ARCH.tar.gz"
           (cd "$stage" && tar --owner=0 --group=0 --numeric-owner -czf "$GITHUB_WORKSPACE/$archive" "${items[@]}")
           test -s "$archive"
           entries="$(tar -tzf "$archive")"
@@ -177,104 +195,34 @@ jobs:
             grep -Fq "$req_entry" <<<"$entries"
           done
 
-      - name: Upload linux amd64 release asset
+      - name: Upload Linux release asset
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-linux-amd64
-          path: dist/veri-*-linux-amd64.tar.gz
+          name: release-linux-${{ matrix.arch }}
+          path: dist/veri-*-linux-${{ matrix.arch }}.tar.gz
           if-no-files-found: error
           retention-days: ${{ inputs.retention_days }}
           overwrite: true
 
-  linux-arm64:
-    name: Build & test Linux archive (arm64)
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 20
-    env:
-      APP_VERSION: ${{ inputs.version }}
-      CGO_ENABLED: "0"
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.source_sha }}
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Run native Linux arm64 analysis and test suite
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "$(go env GOARCH)" != "arm64" ]; then
-            echo "Expected native arm64 Go toolchain on ubuntu-24.04-arm, got: $(go env GOARCH)" >&2
-            exit 1
-          fi
-          go vet ./...
-          CGO_ENABLED=1 go test -race ./...
-
-      - name: Build, smoke-test, and package linux arm64 archive
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p dist
-          short_commit="$(git rev-parse --short=12 HEAD)"
-          build_date="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
-          stage="$RUNNER_TEMP/veri-linux-arm64"
-          rm -rf "$stage"
-          mkdir -p "$stage"
-          GOOS=linux GOARCH=arm64 go build -trimpath \
-            -ldflags "-s -w -X main.version=$APP_VERSION -X main.commit=$short_commit -X main.buildDate=$build_date" \
-            -o "$stage/veri" .
-          meta="$(go version -m "$stage/veri")"
-          grep -Fq "GOOS=linux" <<<"$meta"
-          grep -Fq "GOARCH=arm64" <<<"$meta"
-          grep -Fq "CGO_ENABLED=0" <<<"$meta"
-          if ldd "$stage/veri" >/dev/null 2>&1; then
-            echo "Expected static Linux binary without dynamic libc linkage" >&2
-            exit 1
-          fi
-          "$stage/veri" version | grep -Fq "veri $APP_VERSION"
-          "$stage/veri" providers --json >/dev/null
-          "$stage/veri" skill print >/dev/null
-          items=("veri")
-          for doc in LICENSE THIRD_PARTY_NOTICES.md README.md README.en.md; do
-            cp "$doc" "$stage/"
-            items+=("$doc")
-          done
-          if [ -f skills/veri/SKILL.md ]; then
-            mkdir -p "$stage/skills/veri"
-            cp skills/veri/SKILL.md "$stage/skills/veri/SKILL.md"
-            items+=("skills")
-          fi
-          archive="dist/veri-$APP_VERSION-linux-arm64.tar.gz"
-          (cd "$stage" && tar --owner=0 --group=0 --numeric-owner -czf "$GITHUB_WORKSPACE/$archive" "${items[@]}")
-          test -s "$archive"
-          entries="$(tar -tzf "$archive")"
-          for req_entry in veri LICENSE THIRD_PARTY_NOTICES.md README.md README.en.md skills/veri/SKILL.md; do
-            grep -Fq "$req_entry" <<<"$entries"
-          done
-
-      - name: Upload linux arm64 release asset
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-linux-arm64
-          path: dist/veri-*-linux-arm64.tar.gz
-          if-no-files-found: error
-          retention-days: ${{ inputs.retention_days }}
-          overwrite: true
-
-  windows-amd64:
-    name: Build & test Windows archive (amd64)
-    runs-on: windows-latest
+  windows:
+    name: Build & test Windows archive (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: windows-latest
+            race: true
+          - arch: arm64
+            runner: windows-11-arm
+            race: false
     env:
       APP_VERSION: ${{ inputs.version }}
       CGO_ENABLED: "0"
+      TARGET_ARCH: ${{ matrix.arch }}
+      ENABLE_RACE: ${{ matrix.race }}
     steps:
       - name: Check out source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -288,19 +236,23 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Run native Windows amd64 analysis and test suite
+      - name: Run native Windows analysis and test suite
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           $PSNativeCommandUseErrorActionPreference = $true
-          if ((go env GOARCH) -ne "amd64") {
-            throw "Expected native amd64 Go toolchain on windows-latest, got: $(go env GOARCH)"
+          if ((go env GOARCH) -ne $env:TARGET_ARCH) {
+            throw "Expected native $($env:TARGET_ARCH) Go toolchain, got: $(go env GOARCH)"
           }
           go vet ./...
-          $env:CGO_ENABLED = "1"
-          go test -race ./...
+          if ($env:ENABLE_RACE -eq "true") {
+            $env:CGO_ENABLED = "1"
+            go test -race ./...
+          } else {
+            go test ./...
+          }
 
-      - name: Build, smoke-test, and package windows amd64 ZIP archive
+      - name: Build, smoke-test, and package Windows ZIP archive
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
@@ -308,38 +260,36 @@ jobs:
           New-Item -ItemType Directory -Path "dist" -Force | Out-Null
           $shortCommit = (git rev-parse --short=12 HEAD).Trim()
           $buildDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-          $stage = Join-Path $env:RUNNER_TEMP "veri-windows-amd64"
+          $stage = Join-Path $env:RUNNER_TEMP "veri-windows-$($env:TARGET_ARCH)"
           if (Test-Path -LiteralPath $stage) {
             Remove-Item -LiteralPath $stage -Recurse -Force
           }
           New-Item -ItemType Directory -Path $stage -Force | Out-Null
           $env:GOOS = "windows"
-          $env:GOARCH = "amd64"
+          $env:GOARCH = $env:TARGET_ARCH
           $exePath = Join-Path $stage "veri.exe"
           go build -trimpath `
             -ldflags "-s -w -X main.version=$env:APP_VERSION -X main.commit=$shortCommit -X main.buildDate=$buildDate" `
             -o $exePath .
           $meta = go version -m $exePath | Out-String
-          if ($meta -notmatch "GOOS=windows" -or $meta -notmatch "GOARCH=amd64" -or $meta -notmatch "CGO_ENABLED=0") {
-            throw "Unexpected target metadata for windows/amd64:`n$meta"
+          if ($meta -notmatch "GOOS=windows" -or $meta -notmatch "GOARCH=$([regex]::Escape($env:TARGET_ARCH))" -or $meta -notmatch "CGO_ENABLED=0") {
+            throw "Unexpected target metadata for windows/$($env:TARGET_ARCH):`n$meta"
           }
           $verOut = & $exePath version | Out-String
           if ($verOut -notmatch [regex]::Escape("veri $env:APP_VERSION")) {
-            throw "Unexpected Windows amd64 smoke version output: $verOut"
+            throw "Unexpected Windows $($env:TARGET_ARCH) smoke version output: $verOut"
           }
           & $exePath providers --json | Out-Null
           & $exePath skill print | Out-Null
           foreach ($doc in @("LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.en.md")) {
             Copy-Item -LiteralPath $doc -Destination (Join-Path $stage $doc) -Force
           }
-          if (Test-Path -LiteralPath "skills/veri/SKILL.md") {
-            New-Item -ItemType Directory -Path (Join-Path $stage "skills/veri") -Force | Out-Null
-            Copy-Item -LiteralPath "skills/veri/SKILL.md" -Destination (Join-Path $stage "skills/veri/SKILL.md") -Force
-          }
-          $archive = "dist/veri-$env:APP_VERSION-windows-amd64.zip"
+          New-Item -ItemType Directory -Path (Join-Path $stage "skills/veri") -Force | Out-Null
+          Copy-Item -LiteralPath "skills/veri/SKILL.md" -Destination (Join-Path $stage "skills/veri/SKILL.md") -Force
+          $archive = "dist/veri-$env:APP_VERSION-windows-$($env:TARGET_ARCH).zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $archive -Force
           if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
-            throw "Windows amd64 archive was not created: $archive"
+            throw "Windows $($env:TARGET_ARCH) archive was not created: $archive"
           }
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archive).Path)
@@ -350,109 +300,15 @@ jobs:
           }
           foreach ($reqEntry in @("veri.exe", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.en.md", "skills/veri/SKILL.md")) {
             if ($entries -notcontains $reqEntry) {
-              throw "Windows amd64 archive missing required entry '$reqEntry': $($entries -join ', ')"
+              throw "Windows $($env:TARGET_ARCH) archive missing required entry '$reqEntry': $($entries -join ', ')"
             }
           }
 
-      - name: Upload windows amd64 release asset
+      - name: Upload Windows release asset
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-windows-amd64
-          path: dist/veri-*-windows-amd64.zip
-          if-no-files-found: error
-          retention-days: ${{ inputs.retention_days }}
-          overwrite: true
-
-  windows-arm64:
-    name: Build & test Windows archive (arm64)
-    runs-on: windows-11-arm
-    timeout-minutes: 25
-    env:
-      APP_VERSION: ${{ inputs.version }}
-      CGO_ENABLED: "0"
-    steps:
-      - name: Check out source
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.source_sha }}
-          persist-credentials: false
-
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Run native Windows arm64 analysis and test suite
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $PSNativeCommandUseErrorActionPreference = $true
-          if ((go env GOARCH) -ne "arm64") {
-            throw "Expected native arm64 Go toolchain on windows-11-arm, got: $(go env GOARCH)"
-          }
-          go vet ./...
-          go test ./...
-
-      - name: Build, smoke-test, and package windows arm64 ZIP archive
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          $PSNativeCommandUseErrorActionPreference = $true
-          New-Item -ItemType Directory -Path "dist" -Force | Out-Null
-          $shortCommit = (git rev-parse --short=12 HEAD).Trim()
-          $buildDate = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
-          $stage = Join-Path $env:RUNNER_TEMP "veri-windows-arm64"
-          if (Test-Path -LiteralPath $stage) {
-            Remove-Item -LiteralPath $stage -Recurse -Force
-          }
-          New-Item -ItemType Directory -Path $stage -Force | Out-Null
-          $env:GOOS = "windows"
-          $env:GOARCH = "arm64"
-          $exePath = Join-Path $stage "veri.exe"
-          go build -trimpath `
-            -ldflags "-s -w -X main.version=$env:APP_VERSION -X main.commit=$shortCommit -X main.buildDate=$buildDate" `
-            -o $exePath .
-          $meta = go version -m $exePath | Out-String
-          if ($meta -notmatch "GOOS=windows" -or $meta -notmatch "GOARCH=arm64" -or $meta -notmatch "CGO_ENABLED=0") {
-            throw "Unexpected target metadata for windows/arm64:`n$meta"
-          }
-          $verOut = & $exePath version | Out-String
-          if ($verOut -notmatch [regex]::Escape("veri $env:APP_VERSION")) {
-            throw "Unexpected Windows arm64 smoke version output: $verOut"
-          }
-          & $exePath providers --json | Out-Null
-          & $exePath skill print | Out-Null
-          foreach ($doc in @("LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.en.md")) {
-            Copy-Item -LiteralPath $doc -Destination (Join-Path $stage $doc) -Force
-          }
-          if (Test-Path -LiteralPath "skills/veri/SKILL.md") {
-            New-Item -ItemType Directory -Path (Join-Path $stage "skills/veri") -Force | Out-Null
-            Copy-Item -LiteralPath "skills/veri/SKILL.md" -Destination (Join-Path $stage "skills/veri/SKILL.md") -Force
-          }
-          $archive = "dist/veri-$env:APP_VERSION-windows-arm64.zip"
-          Compress-Archive -Path "$stage/*" -DestinationPath $archive -Force
-          if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
-            throw "Windows arm64 archive was not created: $archive"
-          }
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $archive).Path)
-          try {
-            $entries = @($zip.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
-          } finally {
-            $zip.Dispose()
-          }
-          foreach ($reqEntry in @("veri.exe", "LICENSE", "THIRD_PARTY_NOTICES.md", "README.md", "README.en.md", "skills/veri/SKILL.md")) {
-            if ($entries -notcontains $reqEntry) {
-              throw "Windows arm64 archive missing required entry '$reqEntry': $($entries -join ', ')"
-            }
-          }
-
-      - name: Upload windows arm64 release asset
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-windows-arm64
-          path: dist/veri-*-windows-arm64.zip
+          name: release-windows-${{ matrix.arch }}
+          path: dist/veri-*-windows-${{ matrix.arch }}.zip
           if-no-files-found: error
           retention-days: ${{ inputs.retention_days }}
           overwrite: true
