@@ -62,6 +62,76 @@ func TestUpdaterFallbackToRedirectOnAPIRateLimit(t *testing.T) {
 	}
 }
 
+func TestUpdaterRejectsUntrustedNoReleaseRedirect(t *testing.T) {
+	t.Parallel()
+
+	otherSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/releases" {
+			w.WriteHeader(http.StatusOK)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	t.Cleanup(otherSrv.Close)
+
+	tests := []struct {
+		name      string
+		targetFor func(origin string) string
+	}{
+		{
+			name:      "cross-origin /releases redirect",
+			targetFor: func(string) string { return otherSrv.URL + "/releases" },
+		},
+		{
+			name:      "same-host different repo /releases redirect",
+			targetFor: func(origin string) string { return origin + "/other-owner/other-repo/releases" },
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			var srv *httptest.Server
+			srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.URL.Path {
+				case "/api/latest":
+					w.WriteHeader(http.StatusForbidden)
+				case "/maybk/veri/releases/latest":
+					http.Redirect(w, r, tc.targetFor(srv.URL), http.StatusFound)
+				case "/other-owner/other-repo/releases":
+					w.WriteHeader(http.StatusOK)
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+
+			u, err := New("0.2.0",
+				WithHTTPClient(srv.Client()),
+				WithPlatform("darwin", "arm64"),
+				WithEndpoints(srv.URL+"/api/latest", srv.URL+"/maybk/veri/releases/latest", srv.URL+"/download"),
+				WithInstallDetector(func(string) (InstallInfo, error) {
+					return InstallInfo{Method: MethodStandalone, ExecutablePath: "/tmp/veri"}, nil
+				}),
+			)
+			if err != nil {
+				t.Fatalf("New() failed: %v", err)
+			}
+
+			_, redirErr := u.fetchLatestViaRedirect(t.Context(), InstallInfo{Method: MethodStandalone})
+			if se, ok := errors.AsType[*core.Error](redirErr); !ok || se.Code != core.CodeUpstreamBadResponse {
+				t.Fatalf("expected CodeUpstreamBadResponse for %s, got %v", tc.name, redirErr)
+			}
+
+			_, checkErr := u.Check(t.Context(), "")
+			if se, ok := errors.AsType[*core.Error](checkErr); !ok || se.Code == core.CodeNotFound || se.MsgKey == "err.update_no_release" {
+				t.Fatalf("Check() must not treat %s as no published release, got %v", tc.name, checkErr)
+			}
+		})
+	}
+}
+
 func TestProgressAndResultOmitZeroJSON(t *testing.T) {
 	t.Parallel()
 

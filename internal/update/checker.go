@@ -304,8 +304,12 @@ func (u *Updater) fetchLatestViaRedirect(ctx context.Context, install InstallInf
 	finalURL := resp.Request.URL
 	tag, hasTag := extractTagFromReleaseURL(finalURL)
 	if !hasTag {
-		// 仓库尚未发布任何正式 Release 时，GitHub 会将 /releases/latest 重定向回 /releases。
-		if strings.HasSuffix(strings.TrimRight(finalURL.Path, "/"), "/releases") {
+		// 仓库尚未发布任何正式 Release 时，GitHub 会将 /releases/latest 同源重定向回对应的 /releases 页面。
+		expectedReleasesPath := strings.TrimSuffix(strings.TrimRight(req.URL.Path, "/"), "/latest")
+		if strings.HasSuffix(expectedReleasesPath, "/releases") &&
+			strings.EqualFold(finalURL.Scheme, req.URL.Scheme) &&
+			strings.EqualFold(finalURL.Host, req.URL.Host) &&
+			strings.TrimRight(finalURL.Path, "/") == expectedReleasesPath {
 			return ReleaseInfo{}, errNoPublishedRelease()
 		}
 		return ReleaseInfo{}, errCheckFailed(core.CodeUpstreamBadResponse, "unexpected redirect target for latest release", nil)
