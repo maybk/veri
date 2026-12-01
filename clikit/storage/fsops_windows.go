@@ -108,3 +108,27 @@ func isTransientWindowsFSError(err error) bool {
 		errors.Is(err, syscall.Errno(windows.ERROR_SHARING_VIOLATION)) ||
 		errors.Is(err, syscall.Errno(windows.ERROR_LOCK_VIOLATION))
 }
+
+// clearReadOnlyIfRegular 清除常规目标文件可能携带的只读属性（不跟随目录或重解析点），
+// 以允许从外部介质复制后的文件在 Windows 上完成原子替换。
+func clearReadOnlyIfRegular(path string) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return
+	}
+	attrs, err := windows.GetFileAttributes(p)
+	if err != nil {
+		return
+	}
+	if attrs&(windows.FILE_ATTRIBUTE_DIRECTORY|windows.FILE_ATTRIBUTE_REPARSE_POINT) != 0 {
+		return
+	}
+	if attrs&windows.FILE_ATTRIBUTE_READONLY == 0 {
+		return
+	}
+	newAttrs := attrs &^ windows.FILE_ATTRIBUTE_READONLY
+	if newAttrs == 0 {
+		newAttrs = windows.FILE_ATTRIBUTE_NORMAL
+	}
+	_ = windows.SetFileAttributes(p, newAttrs)
+}

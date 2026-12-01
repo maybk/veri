@@ -30,7 +30,7 @@ func citeConsultedLinks(
 			}
 		}
 		if matchKey != nil {
-			if alias := matchKey(rawURL); alias != "" {
+			if alias := strings.TrimSpace(matchKey(rawURL)); alias != "" {
 				if aliases == nil {
 					aliases = make(map[string]string)
 				}
@@ -46,7 +46,7 @@ func citeConsultedLinks(
 			return known
 		}
 		if matchKey != nil && aliases != nil {
-			if alias := matchKey(rawURL); alias != "" {
+			if alias := strings.TrimSpace(matchKey(rawURL)); alias != "" {
 				return aliases[alias]
 			}
 		}
