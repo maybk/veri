@@ -7,8 +7,8 @@ description: Multi-source web search, clean Markdown extraction, and optional ci
 
 ## When to use
 - Current information after your knowledge cutoff: release notes, API references, technical docs, breaking news, cross-verified research, or bug investigations.
-- Reading full text or targeted sections of web pages and GitHub repositories/files/issues/PRs/repo discussions/commits/releases (`veri fetch`).
-- Prefer `veri` MCP tools (`web_search`, `web_fetch`, and `web_ask` when enabled) when mounted for in-process caching and coalescing; CLI `veri fetch` and MCP `web_fetch` share the local full-page disk cache (`~/.cache/veri`, 15m TTL) for zero-cost `--section`/`--match`/`--offset` slicing. Use CLI when MCP is unavailable or for `providers`/`doctor`/`config`/`cache`.
+- Reading full text or targeted sections of web pages and GitHub URLs (`veri fetch`).
+- Prefer `veri` MCP tools (`web_search`, `web_fetch`, and `web_ask` when enabled) when mounted for in-process caching and coalescing; CLI `veri fetch` and MCP `web_fetch` share the local full-page disk cache (`~/.cache/veri`, 15m TTL) for zero-cost `--section`/`--match`/`--offset` slicing. Use CLI when MCP is unavailable or for `providers`/`doctor`/`cache info`.
 
 ## Core recipes
 ```bash
@@ -27,7 +27,7 @@ veri fetch -q --json -- "<url1>" "<url2>"                               # concur
 veri fetch -q --json --fresh -- "<url>"                                 # bypass caches, fetch live, and refresh local cache
 veri search -q --json --no-cache -- "<query>"                           # bypass local search cache (when enabled)
 veri ask -q --json -- "<question>"                                      # optional cited answer (off by default; supports --depth deep, -s/-x/-t/--strict, -o k=v)
-veri cache info --json                                                  # inspect cache settings and disk usage (`veri cache clear` clears disk cache)
+veri cache info --json                                                  # inspect cache settings and disk usage
 ```
 
 ## Reading JSON envelopes
@@ -42,7 +42,6 @@ veri cache info --json                                                  # inspec
 - Omit `-p` by default so `veri` applies its language-aware search/ask chains, local/global fetch chains, and single-provider `-o` auto-routing (`search`/`ask`); run `veri providers --json` to check enabled providers before passing `-p` or `-o`.
 - Choose routing by task: use default `auto` (`-d summary`) for direct doc or fact lookups; use `-F` for breaking news, open research, comparisons, cross-verification, or obscure debugging; when `ask` is enabled, use `veri ask` for multi-page synthesis and check `citations[].out_of_scope` when filtered.
 - Verify critical or conflicting claims by fetching primary sources (`veri fetch`) rather than trusting snippets or synthesized answers alone; on long pages or large GitHub source files, jump directly with `--section "<heading>"`, `--match "<keyword>"` (combinable), or `--offset <n>` from `outline[]`.
-- Stick to documented flags and store API keys via `veri key set` or environment variables, never on the command line.
 
 ## Exit codes & safety
 - `0` ok · `2` invalid flags · `3` missing/invalid key, disabled feature, or quota (`veri doctor`) · `4` transient timeout/rate-limit · `5` not found / unavailable / blocked URL.
