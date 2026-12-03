@@ -127,8 +127,9 @@ func (r *Router) runFetchSequence(ctx context.Context, req *core.FetchRequest, s
 		}
 		notes = append(notes, out.Warnings...)
 
-		// 对云端提取结果统一执行挑战盾与软 404 检测，防止前序云端源（含 excerpt_only 低质降级）返回 HTTP 200 盾页截断渲染源或污染保底内容。
-		if f.Name() != spec.ProviderLocal && !isWallQualityReason(out.QualityMsg) && out.Page != nil {
+		// 对普通云端网页提取结果统一执行挑战盾与软 404 检测，防止前序云端源（含 excerpt_only 低质降级）返回 HTTP 200 盾页截断渲染源或污染保底内容。
+		// 跳过专用提取器（core.SpecialistFetcher）返回的结构化结果，避免正文词汇被普通网页盾启发式误判。
+		if f.Name() != spec.ProviderLocal && !isSpecialistFetcher(f) && !isWallQualityReason(out.QualityMsg) && out.Page != nil {
 			if wall := textnorm.DetectChallengeWall(out.Page.Title, out.Page.Content); wall.LowQuality {
 				out.LowQuality = true
 				out.QualityMsg = wall.Reason

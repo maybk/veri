@@ -152,12 +152,6 @@ func (p *Provider) fetchDiscussion(ctx context.Context, origURL string, rt parse
 	if err := json.Unmarshal(res.body, &disc); err != nil {
 		return nil, core.WrapError(core.CodeUpstreamBadResponse, "failed to decode GitHub discussion JSON", err).WithProvider(ProviderName)
 	}
-	var labels []string
-	for _, l := range disc.Labels {
-		if l.Name != "" {
-			labels = append(labels, l.Name)
-		}
-	}
 	return p.renderThreadOutcome(ctx, origURL, rt, core.SourceGitHubDiscussion, res.reqID, res.noStore, discussionDoc{
 		title:     disc.Title,
 		state:     disc.State,
@@ -165,7 +159,7 @@ func (p *Provider) fetchDiscussion(ctx context.Context, origURL string, rt parse
 		answered:  strings.TrimSpace(disc.AnswerURL) != "",
 		author:    disc.User.Login,
 		createdAt: disc.CreatedAt,
-		labels:    labels,
+		labels:    extractLabelNames(disc.Labels),
 		body:      disc.Body,
 	})
 }
@@ -241,4 +235,29 @@ func (p *Provider) fetchCommit(ctx context.Context, origURL string, rt parsedRou
 	out.Page.Author = author
 	out.Page.Site = "GitHub"
 	return out, nil
+}
+
+func prDisplayState(pr pullWire) string {
+	state := textnorm.CleanInline(pr.State)
+	switch {
+	case pr.Merged || strings.TrimSpace(pr.MergedAt) != "":
+		return "merged"
+	case pr.Draft && state == "open":
+		return "draft"
+	default:
+		return state
+	}
+}
+
+func extractLabelNames(labels []labelWire) []string {
+	if len(labels) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(labels))
+	for _, l := range labels {
+		if l.Name != "" {
+			names = append(names, l.Name)
+		}
+	}
+	return names
 }

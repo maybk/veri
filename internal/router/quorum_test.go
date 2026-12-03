@@ -321,3 +321,45 @@ func TestLocalOnlyNotesAndWallHintAccuracy(t *testing.T) {
 		t.Fatalf("expected upgraded wall warning and preserved provider warning, got %+v", wallEnv.Meta.Providers)
 	}
 }
+
+func TestFetchSpecialistSkipsGenericChallengeWallDetection(t *testing.T) {
+	// 专用提取器（core.SpecialistFetcher）返回的结构化内容可能包含 "Access Denied" / "Enable JavaScript" 等正文关键词，
+	// 路由器不得将其误判为普通网页反爬盾页而回退低质 HTML 抓取。
+	fallbackCalled := false
+	specialist := &spySpecialistFetcher{
+		name:    spec.ProviderGitHub,
+		matchFn: func(u *url.URL) bool { return u.Hostname() == "github.com" },
+		fn: func(_ context.Context, req *core.FetchRequest) (*core.FetchOutcome, error) {
+			return &core.FetchOutcome{
+				Page: &core.Page{
+					URL:        req.URL,
+					Title:      "maybk/veri Issues",
+					Content:    "# maybk/veri Issues\n\n- **#1** [Fix Access Denied and Enable JavaScript handling](https://github.com/maybk/veri/issues/1)",
+					Provider:   spec.ProviderGitHub,
+					SourceType: "github_issue_list",
+				},
+			}, nil
+		},
+	}
+	cloudFallback := &spyFetcher{
+		name: spec.ProviderTavily,
+		fn: func(_ context.Context, _ *core.FetchRequest) (*core.FetchOutcome, error) {
+			fallbackCalled = true
+			return nil, core.NewError(core.CodeUpstreamUnavailable, "should not be called")
+		},
+	}
+
+	r := New(Options{
+		FetchStrategy:        core.FetchAPIFirst,
+		FetchProviders:       []string{spec.ProviderTavily},
+		FetchProvidersGlobal: []string{spec.ProviderTavily},
+	}, []core.Provider{specialist, cloudFallback})
+
+	env, err := r.Fetch(context.Background(), &core.FetchRequest{URL: "https://github.com/maybk/veri/issues"})
+	if err != nil || !env.OK || env.Page == nil || env.Page.Provider != spec.ProviderGitHub {
+		t.Fatalf("expected specialist structured result to succeed directly without wall false positive, got env=%+v err=%v", env, err)
+	}
+	if fallbackCalled {
+		t.Fatal("expected router not to fall back to cloud HTML extractor for specialist API result")
+	}
+}

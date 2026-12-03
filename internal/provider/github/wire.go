@@ -1,26 +1,49 @@
 package github
 
+type labelWire struct {
+	Name string `json:"name"`
+}
+
+type pullRequestRefWire struct {
+	URL      string `json:"url"`
+	HTMLURL  string `json:"html_url"`
+	MergedAt string `json:"merged_at"`
+}
+
 type issueWire struct {
-	Title     string `json:"title"`
-	State     string `json:"state"`
-	Body      string `json:"body"`
-	CreatedAt string `json:"created_at"`
-	User      struct {
+	Number      int                 `json:"number"`
+	Title       string              `json:"title"`
+	State       string              `json:"state"`
+	Draft       bool                `json:"draft"`
+	Body        string              `json:"body"`
+	HTMLURL     string              `json:"html_url"`
+	Comments    int                 `json:"comments"`
+	CreatedAt   string              `json:"created_at"`
+	UpdatedAt   string              `json:"updated_at"`
+	PullRequest *pullRequestRefWire `json:"pull_request"`
+	User        struct {
 		Login string `json:"login"`
 	} `json:"user"`
-	Labels []struct {
-		Name string `json:"name"`
-	} `json:"labels"`
+	Labels []labelWire `json:"labels"`
+}
+
+type searchIssuesWire struct {
+	TotalCount        int         `json:"total_count"`
+	IncompleteResults bool        `json:"incomplete_results"`
+	Items             []issueWire `json:"items"`
 }
 
 type pullWire struct {
+	Number    int    `json:"number"`
 	Title     string `json:"title"`
 	State     string `json:"state"`
 	Draft     bool   `json:"draft"`
 	Merged    bool   `json:"merged"`
 	MergedAt  string `json:"merged_at"`
 	Body      string `json:"body"`
+	HTMLURL   string `json:"html_url"`
 	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 	User      struct {
 		Login string `json:"login"`
 	} `json:"user"`
@@ -30,9 +53,7 @@ type pullWire struct {
 	Base struct {
 		Ref string `json:"ref"`
 	} `json:"base"`
-	Labels []struct {
-		Name string `json:"name"`
-	} `json:"labels"`
+	Labels []labelWire `json:"labels"`
 }
 
 type commentWire struct {
@@ -46,10 +67,14 @@ type commentWire struct {
 }
 
 type discussionWire struct {
+	Number    int    `json:"number"`
 	Title     string `json:"title"`
 	State     string `json:"state"`
 	Body      string `json:"body"`
+	HTMLURL   string `json:"html_url"`
+	Comments  int    `json:"comments"`
 	CreatedAt string `json:"created_at"`
+	UpdatedAt string `json:"updated_at"`
 	AnswerURL string `json:"answer_html_url"`
 	Category  struct {
 		Name string `json:"name"`
@@ -57,14 +82,13 @@ type discussionWire struct {
 	User struct {
 		Login string `json:"login"`
 	} `json:"user"`
-	Labels []struct {
-		Name string `json:"name"`
-	} `json:"labels"`
+	Labels []labelWire `json:"labels"`
 }
 
 type commitWire struct {
-	SHA    string `json:"sha"`
-	Commit struct {
+	SHA     string `json:"sha"`
+	HTMLURL string `json:"html_url"`
+	Commit  struct {
 		Message string `json:"message"`
 		Author  struct {
 			Name string `json:"name"`
@@ -92,6 +116,10 @@ type releaseWire struct {
 	Name        string `json:"name"`
 	TagName     string `json:"tag_name"`
 	Body        string `json:"body"`
+	HTMLURL     string `json:"html_url"`
+	Draft       bool   `json:"draft"`
+	Prerelease  bool   `json:"prerelease"`
+	CreatedAt   string `json:"created_at"`
 	PublishedAt string `json:"published_at"`
 	Author      struct {
 		Login string `json:"login"`
@@ -100,4 +128,9 @@ type releaseWire struct {
 
 type errorWire struct {
 	Message string `json:"message"`
+	Errors  []struct {
+		Message string `json:"message"`
+		Code    string `json:"code"`
+		Field   string `json:"field"`
+	} `json:"errors"`
 }

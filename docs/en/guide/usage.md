@@ -16,8 +16,9 @@ Extracting regular web pages and GitHub pages (`veri fetch`) works **out of the 
 # Extract clean Markdown from a web page
 veri fetch https://go.dev/doc/go1.27
 
-# Read GitHub repos, source files (with line ranges), issues, PRs, discussions, commits, and releases
+# Read GitHub repos, source files (with line ranges), and issue, PR, discussion, commit, and release lists or details
 veri fetch https://github.com/modelcontextprotocol/go-sdk
+veri fetch https://github.com/modelcontextprotocol/go-sdk/issues
 veri fetch https://github.com/modelcontextprotocol/go-sdk/blob/main/README.md#L1-L40
 ```
 

@@ -22,6 +22,18 @@ const (
 
 	apiVersion        = "2022-11-28"
 	maxFetchURLLength = spec.DefaultMaxURLLength
+
+	defaultListItemsPerPage    = 30
+	defaultReleasesPerPage     = 20
+	maxListPageNumber          = 100
+	maxSearchQueryRunes        = 256
+	maxReleaseListSummaryRunes = 240
+
+	sourceIssueList      = "github_issue_list"
+	sourcePRList         = "github_pr_list"
+	sourceDiscussionList = "github_discussion_list"
+	sourceReleaseList    = "github_release_list"
+	sourceCommitList     = "github_commit_list"
 )
 
 var reservedTopPaths = map[string]struct{}{

@@ -16,8 +16,9 @@
 # 提取普通网页正文为干净 Markdown
 veri fetch https://go.dev/doc/go1.27
 
-# 结构化读取 GitHub 仓库、源码文件（支持行号范围）、Issue、PR、Discussion、Commit 与 Release
+# 结构化读取 GitHub 仓库、源码文件（支持行号范围）及 Issue、PR、Discussion、Commit、Release 列表与详情
 veri fetch https://github.com/modelcontextprotocol/go-sdk
+veri fetch https://github.com/modelcontextprotocol/go-sdk/issues
 veri fetch https://github.com/modelcontextprotocol/go-sdk/blob/main/README.md#L1-L40
 ```
 

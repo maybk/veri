@@ -43,23 +43,34 @@ func (p *Provider) Fetch(ctx context.Context, req *core.FetchRequest) (*core.Fet
 		return p.fetchBlob(ctx, u.String(), rt)
 	case routeIssue:
 		return p.fetchIssue(ctx, u.String(), rt)
+	case routeIssueList:
+		return p.fetchIssueList(ctx, u.String(), rt)
 	case routePR:
 		return p.fetchPR(ctx, u.String(), rt)
+	case routePRList:
+		return p.fetchPRList(ctx, u.String(), rt)
 	case routeDiscussion:
 		return p.fetchDiscussion(ctx, u.String(), rt)
+	case routeDiscussionList:
+		return p.fetchDiscussionList(ctx, u.String(), rt)
 	case routeCommit:
 		return p.fetchCommit(ctx, u.String(), rt)
+	case routeCommitList:
+		return p.fetchCommitList(ctx, u.String(), rt)
 	case routeRelease, routeReleaseLatest:
 		return p.fetchRelease(ctx, u.String(), rt)
+	case routeReleaseList:
+		return p.fetchReleaseList(ctx, u.String(), rt)
 	default:
 		return nil, core.NewError(core.CodeContentUnavailable, "unsupported GitHub route").WithProvider(ProviderName)
 	}
 }
 
 type ghResponse struct {
-	body    []byte
-	reqID   string
-	noStore bool
+	body       []byte
+	reqID      string
+	linkHeader string
+	noStore    bool
 }
 
 func (p *Provider) fetchReadme(ctx context.Context, origURL string, rt parsedRoute) (*core.FetchOutcome, error) {
@@ -141,18 +152,12 @@ func (p *Provider) fetchIssue(ctx context.Context, origURL string, rt parsedRout
 	if err := json.Unmarshal(res.body, &issue); err != nil {
 		return nil, core.WrapError(core.CodeUpstreamBadResponse, "failed to decode GitHub issue JSON", err).WithProvider(ProviderName)
 	}
-	var labels []string
-	for _, l := range issue.Labels {
-		if l.Name != "" {
-			labels = append(labels, l.Name)
-		}
-	}
 	return p.renderThreadOutcome(ctx, origURL, rt, core.SourceGitHubIssue, res.reqID, res.noStore, discussionDoc{
 		title:     issue.Title,
 		state:     issue.State,
 		author:    issue.User.Login,
 		createdAt: issue.CreatedAt,
-		labels:    labels,
+		labels:    extractLabelNames(issue.Labels),
 		body:      issue.Body,
 	})
 }
@@ -167,30 +172,17 @@ func (p *Provider) fetchPR(ctx context.Context, origURL string, rt parsedRoute) 
 	if err := json.Unmarshal(res.body, &pr); err != nil {
 		return nil, core.WrapError(core.CodeUpstreamBadResponse, "failed to decode GitHub pull request JSON", err).WithProvider(ProviderName)
 	}
-	state := pr.State
-	switch {
-	case pr.Merged || pr.MergedAt != "":
-		state = "merged"
-	case pr.Draft && state == "open":
-		state = "draft"
-	}
-	var labels []string
-	for _, l := range pr.Labels {
-		if l.Name != "" {
-			labels = append(labels, l.Name)
-		}
-	}
 	branches := ""
 	if pr.Head.Ref != "" && pr.Base.Ref != "" {
 		branches = pr.Head.Ref + " -> " + pr.Base.Ref
 	}
 	return p.renderThreadOutcome(ctx, origURL, rt, core.SourceGitHubPR, res.reqID, res.noStore, discussionDoc{
 		title:     pr.Title,
-		state:     state,
+		state:     prDisplayState(pr),
 		branches:  branches,
 		author:    pr.User.Login,
 		createdAt: pr.CreatedAt,
-		labels:    labels,
+		labels:    extractLabelNames(pr.Labels),
 		body:      pr.Body,
 	})
 }
@@ -303,13 +295,14 @@ func (p *Provider) execSingleGET(ctx context.Context, client *httpx.Client, targ
 			p.pool.ReportSuccess(lease.ID)
 		}
 		return ghResponse{
-			body:    body,
-			reqID:   reqID,
-			noStore: httpx.HasNoStoreCacheControl(resp.Header),
+			body:       body,
+			reqID:      reqID,
+			linkHeader: resp.Header.Get("Link"),
+			noStore:    httpx.HasNoStoreCacheControl(resp.Header),
 		}, nil
 	}
 
-	classified := classifyGitHubError(resp.StatusCode, resp.Header, body)
+	classified := classifyGitHubError(resp.StatusCode, resp.Header, body, hasToken)
 	if hasToken {
 		switch classified.Code {
 		case core.CodeRateLimited:

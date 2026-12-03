@@ -100,11 +100,16 @@ const (
 	routeReadme
 	routeBlob
 	routeIssue
+	routeIssueList
 	routePR
+	routePRList
 	routeRelease
 	routeReleaseLatest
+	routeReleaseList
 	routeDiscussion
+	routeDiscussionList
 	routeCommit
+	routeCommitList
 )
 
 type parsedRoute struct {
@@ -118,6 +123,7 @@ type parsedRoute struct {
 	number    int
 	tag       string
 	sha       string
+	rawQuery  string
 }
 
 var (
@@ -194,10 +200,17 @@ func parseGitHubURL(u *url.URL) parsedRoute {
 			}
 		}
 	case "issues":
+		if len(segs) == 3 {
+			return parsedRoute{kind: routeIssueList, owner: owner, repo: repo, rawQuery: u.RawQuery}
+		}
 		if len(segs) >= 4 {
 			if n, err := strconv.Atoi(segs[3]); err == nil && n > 0 {
 				return parsedRoute{kind: routeIssue, owner: owner, repo: repo, number: n}
 			}
+		}
+	case "pulls":
+		if len(segs) == 3 {
+			return parsedRoute{kind: routePRList, owner: owner, repo: repo, rawQuery: u.RawQuery}
 		}
 	case "pull":
 		if len(segs) >= 4 {
@@ -206,16 +219,32 @@ func parseGitHubURL(u *url.URL) parsedRoute {
 			}
 		}
 	case "discussions":
+		if len(segs) == 3 {
+			return parsedRoute{kind: routeDiscussionList, owner: owner, repo: repo, rawQuery: u.RawQuery}
+		}
 		if len(segs) >= 4 {
 			if n, err := strconv.Atoi(segs[3]); err == nil && n > 0 {
 				return parsedRoute{kind: routeDiscussion, owner: owner, repo: repo, number: n}
 			}
 		}
-	case "commit", "commits":
+	case "commit":
 		if len(segs) == 4 && commitSHARe.MatchString(segs[3]) {
 			return parsedRoute{kind: routeCommit, owner: owner, repo: repo, sha: segs[3]}
 		}
+	case "commits":
+		if len(segs) == 3 {
+			return parsedRoute{kind: routeCommitList, owner: owner, repo: repo, rawQuery: u.RawQuery}
+		}
+		if len(segs) == 4 {
+			if commitSHARe.MatchString(segs[3]) {
+				return parsedRoute{kind: routeCommit, owner: owner, repo: repo, sha: segs[3]}
+			}
+			return parsedRoute{kind: routeCommitList, owner: owner, repo: repo, ref: segs[3], rawQuery: u.RawQuery}
+		}
 	case "releases":
+		if len(segs) == 3 {
+			return parsedRoute{kind: routeReleaseList, owner: owner, repo: repo, rawQuery: u.RawQuery}
+		}
 		if len(segs) == 4 && segs[3] == "latest" {
 			return parsedRoute{kind: routeReleaseLatest, owner: owner, repo: repo}
 		}
