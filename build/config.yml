@@ -6,4 +6,4 @@ info:
   productName: "veri"
   description: "Web search, Markdown extraction, and cited answers (CLI, MCP, Agent Skill)"
   copyright: "(c) 2026, maybk"
-  version: "0.3.2"
+  version: "0.3.3"
