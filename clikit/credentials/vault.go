@@ -111,8 +111,17 @@ func (v *Vault) setEntry(entries map[string]string, key, value string) error {
 }
 
 func (v *Vault) withWriteLock(edit func(map[string]string) error) error {
+	if err := storage.EnsurePrivateDir(filepath.Dir(v.secretsPath)); err != nil {
+		if errors.Is(err, os.ErrInvalid) {
+			return fmt.Errorf("%w: %s: %w", ErrVaultCorrupted, DefaultSecretsFile, err)
+		}
+		return err
+	}
 	unlock, err := storage.LockFile(v.secretsPath)
 	if err != nil {
+		if errors.Is(err, os.ErrInvalid) {
+			return fmt.Errorf("%w: %s: %w", ErrVaultCorrupted, DefaultSecretsFile, err)
+		}
 		return err
 	}
 	defer unlock()
@@ -253,6 +262,9 @@ func (v *Vault) Delete(name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if _, statErr := os.Lstat(v.secretsPath); errors.Is(statErr, fs.ErrNotExist) {
+		return false, nil
+	}
 
 	removed := false
 	err = v.withWriteLock(func(entries map[string]string) error {
@@ -354,12 +366,11 @@ func (v *Vault) writeMap(m map[string]string) error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(v.secretsPath)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := storage.WritePrivateFile(v.secretsPath, append(encoded, '\n')); err != nil {
+		if errors.Is(err, os.ErrInvalid) {
+			return fmt.Errorf("%w: %s: %w", ErrVaultCorrupted, DefaultSecretsFile, err)
+		}
 		return err
 	}
-	// 先收紧凭据目录权限并标记免索引，确保后续新建的临时文件与 secrets.json 在 Windows NTFS 上直接继承免索引属性。
-	_ = storage.RestrictPrivateDir(dir)
-	_ = storage.MarkDataDirNoIndex(dir)
-	return storage.WritePrivateFile(v.secretsPath, append(encoded, '\n'))
+	return nil
 }

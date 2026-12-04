@@ -37,8 +37,8 @@ func TestWriteTemplateEncryptedVaultAndMCPEnvPrecedence(t *testing.T) {
 		t.Fatal("expected WriteTemplate without force to fail on existing file")
 	}
 
-	// 在 ~/.config/veri/secrets.json 中写入加密密钥（模拟 `veri key set`）
-	vault := credentials.NewVault(cfgDir)
+	// 在 ~/.config/veri/secrets/secrets.json 中写入加密密钥（模拟 `veri key set`）
+	vault := credentials.NewVault(filepath.Join(cfgDir, spec.SecretsDirName))
 	if err := vault.Set("deepseek", "sk-vault-key-1111"); err != nil {
 		t.Fatalf("vault.Set deepseek: %v", err)
 	}
@@ -204,8 +204,12 @@ func TestPeekUILangPosixLocaleAndBilingualTemplates(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte("[ui]\nlang = \"en\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// 写入损坏的 secrets.json，验证 PeekUILang 完全不触碰或解密凭据库即可读取语言
-	if err := os.WriteFile(filepath.Join(dir, "secrets.json"), []byte("{corrupted-json"), 0o600); err != nil {
+	// 写入损坏的 secrets/secrets.json，验证 PeekUILang 完全不触碰或解密凭据库即可读取语言
+	secretsDir := filepath.Join(dir, spec.SecretsDirName)
+	if err := os.MkdirAll(secretsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(secretsDir, spec.SecretsFileName), []byte("{corrupted-json"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if got := PeekUILang(cfgPath, func(string) string { return "" }); got != "en" {
@@ -506,11 +510,13 @@ func TestSaveVaultKeyOverwriteAppendAndDedupe(t *testing.T) {
 	}
 
 	// 6. 共享凭据子源（zhihu_web / zhihu-web）自动归一至主槽位 zhihu，并在加载后由 CredentialFor 共享解析。
-	zhRes, err := SaveVaultKey(dir, spec.ProviderZhihuWeb, "sk-zhihu-shared-1111", false)
+	sharedCfgDir := t.TempDir()
+	sharedSecretsDir := filepath.Join(sharedCfgDir, spec.SecretsDirName)
+	zhRes, err := SaveVaultKey(sharedSecretsDir, spec.ProviderZhihuWeb, "sk-zhihu-shared-1111", false)
 	if err != nil || zhRes.Provider != spec.ProviderZhihu || zhRes.Total != 1 {
 		t.Fatalf("SaveVaultKey(zhihu_web) = (%+v, %v)", zhRes, err)
 	}
-	loadedShared, err := LoadWithEnv(filepath.Join(dir, spec.ConfigFileName), func(string) string { return "" })
+	loadedShared, err := LoadWithEnv(filepath.Join(sharedCfgDir, spec.ConfigFileName), func(string) string { return "" })
 	if err != nil {
 		t.Fatalf("LoadWithEnv shared credential: %v", err)
 	}
@@ -544,11 +550,15 @@ func TestVaultDiagnosticErrorClassification(t *testing.T) {
 	}
 
 	// 1. 仅复制 secrets.json 漏拷 secret.key -> err.vault_key_missing / hint.vault_key_missing，且不产生垃圾 secret.key。
-	missingKeyDir := t.TempDir()
+	missingCfgDir := t.TempDir()
+	missingKeyDir := filepath.Join(missingCfgDir, spec.SecretsDirName)
+	if err := os.MkdirAll(missingKeyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(missingKeyDir, spec.SecretsFileName), seedSecrets, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadWithEnv(filepath.Join(missingKeyDir, spec.ConfigFileName), func(string) string { return "" }); core.AsError(err) == nil || core.AsError(err).MsgKey != "err.vault_key_missing" || core.AsError(err).HintKey != "hint.vault_key_missing" {
+	if _, err := LoadWithEnv(filepath.Join(missingCfgDir, spec.ConfigFileName), func(string) string { return "" }); core.AsError(err) == nil || core.AsError(err).MsgKey != "err.vault_key_missing" || core.AsError(err).HintKey != "hint.vault_key_missing" {
 		t.Fatalf("LoadWithEnv missing key = %+v, want err.vault_key_missing", err)
 	}
 	if _, err := SaveVaultKey(missingKeyDir, spec.ProviderDeepSeek, "sk-ds-new", false); core.AsError(err) == nil || core.AsError(err).MsgKey != "err.vault_key_missing" {
@@ -559,19 +569,27 @@ func TestVaultDiagnosticErrorClassification(t *testing.T) {
 	}
 
 	// 2. 无效 secret.key（模拟旧版 DPAPI 长字节或损坏内容） -> err.vault_key_invalid / hint.vault_key_invalid。
-	invalidKeyDir := t.TempDir()
+	invalidCfgDir := t.TempDir()
+	invalidKeyDir := filepath.Join(invalidCfgDir, spec.SecretsDirName)
+	if err := os.MkdirAll(invalidKeyDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(filepath.Join(invalidKeyDir, spec.SecretsFileName), seedSecrets, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(invalidKeyDir, spec.SecretKeyFileName), []byte("invalid-key-content\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadWithEnv(filepath.Join(invalidKeyDir, spec.ConfigFileName), func(string) string { return "" }); core.AsError(err) == nil || core.AsError(err).MsgKey != "err.vault_key_invalid" || core.AsError(err).HintKey != "hint.vault_key_invalid" {
+	if _, err := LoadWithEnv(filepath.Join(invalidCfgDir, spec.ConfigFileName), func(string) string { return "" }); core.AsError(err) == nil || core.AsError(err).MsgKey != "err.vault_key_invalid" || core.AsError(err).HintKey != "hint.vault_key_invalid" {
 		t.Fatalf("LoadWithEnv invalid key = %+v, want err.vault_key_invalid", err)
 	}
 
 	// 3. 合法但未配对的 secret.key -> err.vault_decrypt_failed / hint.vault_decrypt_failed。
-	mismatchDir := t.TempDir()
+	mismatchCfgDir := t.TempDir()
+	mismatchDir := filepath.Join(mismatchCfgDir, spec.SecretsDirName)
+	if err := os.MkdirAll(mismatchDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
 	otherSeed := t.TempDir()
 	if _, err := SaveVaultKey(otherSeed, spec.ProviderTavily, "tvly-other", false); err != nil {
 		t.Fatal(err)
@@ -586,7 +604,7 @@ func TestVaultDiagnosticErrorClassification(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(mismatchDir, spec.SecretKeyFileName), otherKeyRaw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := LoadWithEnv(filepath.Join(mismatchDir, spec.ConfigFileName), func(string) string { return "" }); core.AsError(err) == nil || core.AsError(err).MsgKey != "err.vault_decrypt_failed" || core.AsError(err).HintKey != "hint.vault_decrypt_failed" {
+	if _, err := LoadWithEnv(filepath.Join(mismatchCfgDir, spec.ConfigFileName), func(string) string { return "" }); core.AsError(err) == nil || core.AsError(err).MsgKey != "err.vault_decrypt_failed" || core.AsError(err).HintKey != "hint.vault_decrypt_failed" {
 		t.Fatalf("LoadWithEnv mismatched key = %+v, want err.vault_decrypt_failed", err)
 	}
 

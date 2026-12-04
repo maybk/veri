@@ -17,7 +17,7 @@ DONE WHEN: `veri --version` and host integration succeed, `veri fetch` returns n
 
 ## Credential Guardrail
 
-Keep all API keys and tokens strictly on my machine: direct me to run `veri key set <provider>` in my own terminal (hidden input, encrypted in `~/.config/veri/secrets.json`, shared by CLI and `veri mcp`). Never ask for secrets in chat or write plaintext keys into CLI arguments, `config.toml`, or MCP `env` blocks.
+Keep all API keys and tokens strictly on my machine: direct me to run `veri key set <provider>` in my own terminal (hidden input, encrypted in `~/.config/veri/secrets/secrets.json`, shared by CLI and `veri mcp`). Never ask for secrets in chat or write plaintext keys into CLI arguments, `config.toml`, or MCP `env` blocks.
 
 ## Step 1: Install or Update Binary
 

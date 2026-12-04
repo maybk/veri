@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
@@ -19,8 +20,15 @@ func WriteFileAtomic(path string, data []byte, dirPerm, filePerm os.FileMode) er
 }
 
 // WritePrivateFile 以仅当前用户可读写权限原子写入敏感或私有文件：
-// 在临时文件关闭落盘后、原子替换目标前收紧系统文件权限（Unix 0600，Windows NTFS 受保护 DACL）。
+// 拒绝覆盖已有符号链接或非常规文件，并在临时文件关闭落盘后、原子替换目标前收紧系统文件权限
+// （Unix 0600 / Windows Protected DACL），不改动已存在父目录的权限（私有目录加固请由目录拥有方显式调用 EnsurePrivateDir）。
 func WritePrivateFile(path string, data []byte) error {
+	if strings.TrimSpace(path) == "" {
+		return &os.PathError{Op: "write", Path: path, Err: os.ErrInvalid}
+	}
+	if linfo, err := os.Lstat(path); err == nil && (linfo.Mode()&os.ModeSymlink != 0 || !linfo.Mode().IsRegular()) {
+		return &os.PathError{Op: "write", Path: path, Err: os.ErrInvalid}
+	}
 	return WriteFileAtomicWithHook(path, data, 0o700, 0o600, RestrictPrivateFile)
 }
 

@@ -313,8 +313,8 @@ func TestSecretGuardRedactionAndOverridesIsolation(t *testing.T) {
 		t.Fatalf("expected ShadowedByEnv=%s, got %+v err=%v", spec.EnvProviders, shadowRes, err)
 	}
 
-	// 写入 secrets.json 验证 GetValue 返回 vault，同时 OverridesMap 仍保留 config.toml 真实文件值
-	if err := credentials.NewVault(dir).Set("deepseek", "sk-vault-secret-4321"); err != nil {
+	// 写入 secrets/secrets.json 验证 GetValue 返回 vault，同时 OverridesMap 仍保留 config.toml 真实文件值
+	if err := credentials.NewVault(filepath.Join(dir, spec.SecretsDirName)).Set("deepseek", "sk-vault-secret-4321"); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := LoadWithEnv(cfgPath, shadowEnv)

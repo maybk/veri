@@ -71,9 +71,15 @@ func TestUnixRestrictPrivateDirAndSyncHelpers(t *testing.T) {
 	if err := os.Chmod(dataDir, 0o755); err != nil {
 		t.Fatalf("Chmod 0755: %v", err)
 	}
+	if !HasBroadDirPermissions(dataDir) {
+		t.Fatal("expected 0755 dir to report broad permissions")
+	}
 
 	if err := RestrictPrivateDir(dataDir); err != nil {
 		t.Fatalf("RestrictPrivateDir: %v", err)
+	}
+	if HasBroadDirPermissions(dataDir) {
+		t.Fatal("expected tightened 0700 dir not to report broad permissions")
 	}
 	info, err := os.Lstat(dataDir)
 	if err != nil {
@@ -108,6 +114,9 @@ func TestUnixRestrictPrivateDirAndSyncHelpers(t *testing.T) {
 	}
 	if err := RestrictPrivateDir(dirLink); !errors.Is(err, os.ErrInvalid) {
 		t.Fatalf("RestrictPrivateDir(symlink) err = %v, want os.ErrInvalid", err)
+	}
+	if HasBroadDirPermissions(dirLink) {
+		t.Fatal("expected symlink dir not to report broad permissions")
 	}
 	extInfo, err := os.Lstat(extDir)
 	if err != nil || extInfo.Mode().Perm() != 0o755 {

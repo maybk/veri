@@ -52,8 +52,9 @@ func TestCLIKeySetOverwriteAppendAndHelp(t *testing.T) {
 		t.Fatalf("mixed key set -a failed: code=%d out=%s err=%s", code, mixOut, mixErr)
 	}
 
-	// 验证 secrets.json 与 key list --json 中 3 把密钥保序完整生效且脱敏。
-	rawVaultVal, err := credentials.NewVault(dir).Get(spec.ProviderDeepSeek)
+	// 验证 secrets/secrets.json 与 key list --json 中 3 把密钥保序完整生效且脱敏。
+	secretsDir := filepath.Join(dir, spec.SecretsDirName)
+	rawVaultVal, err := credentials.NewVault(secretsDir).Get(spec.ProviderDeepSeek)
 	if err != nil || rawVaultVal != "sk-ds-first-111111,sk-ds-second-222222,sk-ds-third-333333" {
 		t.Fatalf("unexpected vault value after appends: (%q, %v)", rawVaultVal, err)
 	}
@@ -80,7 +81,7 @@ func TestCLIKeySetOverwriteAppendAndHelp(t *testing.T) {
 	if code != 0 || overErr != "" || !strings.Contains(overOut, "2 把") {
 		t.Fatalf("key set multi overwrite failed: code=%d out=%s err=%s", code, overOut, overErr)
 	}
-	if got, _ := credentials.NewVault(dir).Get(spec.ProviderDeepSeek); got != "sk-ds-only-444444,sk-ds-only-555555" {
+	if got, _ := credentials.NewVault(secretsDir).Get(spec.ProviderDeepSeek); got != "sk-ds-only-444444,sk-ds-only-555555" {
 		t.Fatalf("expected overwritten 2-key pool, got %q", got)
 	}
 
@@ -111,7 +112,8 @@ func TestCLIKeySetSharedCredentialActivatesBothZhihuProviders(t *testing.T) {
 	if code != 0 || errOut != "" || !strings.Contains(out, "zhihu") || strings.Contains(out, "888888") {
 		t.Fatalf("key set zhihu_web failed: code=%d out=%s err=%s", code, out, errOut)
 	}
-	if got, err := credentials.NewVault(dir).Get(spec.ProviderZhihu); err != nil || got != "sk-zhihu-shared-888888" {
+	secretsDir := filepath.Join(dir, spec.SecretsDirName)
+	if got, err := credentials.NewVault(secretsDir).Get(spec.ProviderZhihu); err != nil || got != "sk-zhihu-shared-888888" {
 		t.Fatalf("expected zhihu vault slot to store key, got (%q, %v)", got, err)
 	}
 
@@ -141,8 +143,8 @@ func TestCLIKeySetSharedCredentialActivatesBothZhihuProviders(t *testing.T) {
 	if err := json.Unmarshal([]byte(listJSON), &listOut); err != nil {
 		t.Fatalf("unmarshal key list: %v", err)
 	}
-	if listOut.SecretsPath != filepath.Join(dir, spec.SecretsFileName) {
-		t.Fatalf("expected secrets_path=%q, got %q", filepath.Join(dir, spec.SecretsFileName), listOut.SecretsPath)
+	if listOut.SecretsPath != filepath.Join(secretsDir, spec.SecretsFileName) {
+		t.Fatalf("expected secrets_path=%q, got %q", filepath.Join(secretsDir, spec.SecretsFileName), listOut.SecretsPath)
 	}
 	for _, k := range listOut.Keys {
 		if k.Provider == spec.ProviderZhihuWeb {
@@ -157,7 +159,7 @@ func TestCLIKeySetSharedCredentialActivatesBothZhihuProviders(t *testing.T) {
 	sharedCode := ExecuteContext(t.Context(), []string{"--config", otherCfg, "key", "list", "--json"}, nil, BuildInfo{Version: "test"}, strings.NewReader(""), &sharedOutBuf, &sharedErrBuf, func(k string) string {
 		switch k {
 		case spec.EnvSecretsDir:
-			return dir
+			return secretsDir
 		case spec.EnvCacheDir:
 			return cacheDir
 		default:
@@ -171,8 +173,8 @@ func TestCLIKeySetSharedCredentialActivatesBothZhihuProviders(t *testing.T) {
 	if err := json.Unmarshal(sharedOutBuf.Bytes(), &sharedOut); err != nil {
 		t.Fatalf("unmarshal shared key list: %v\n%s", err, sharedOutBuf.String())
 	}
-	if sharedOut.SecretsPath != filepath.Join(dir, spec.SecretsFileName) {
-		t.Fatalf("expected shared secrets_path=%q, got %q", filepath.Join(dir, spec.SecretsFileName), sharedOut.SecretsPath)
+	if sharedOut.SecretsPath != filepath.Join(secretsDir, spec.SecretsFileName) {
+		t.Fatalf("expected shared secrets_path=%q, got %q", filepath.Join(secretsDir, spec.SecretsFileName), sharedOut.SecretsPath)
 	}
 	foundZhihu := false
 	for _, k := range sharedOut.Keys {
@@ -204,23 +206,28 @@ func TestCLIKeyCrossDeviceCopyAndErrorDiagnostics(t *testing.T) {
 		}
 	}
 
-	rawKey, err := os.ReadFile(filepath.Join(srcDir, spec.SecretKeyFileName))
+	srcSecretsDir := filepath.Join(srcDir, spec.SecretsDirName)
+	rawKey, err := os.ReadFile(filepath.Join(srcSecretsDir, spec.SecretKeyFileName))
 	if err != nil {
 		t.Fatalf("read src secret.key: %v", err)
 	}
-	rawSecrets, err := os.ReadFile(filepath.Join(srcDir, spec.SecretsFileName))
+	rawSecrets, err := os.ReadFile(filepath.Join(srcSecretsDir, spec.SecretsFileName))
 	if err != nil {
 		t.Fatalf("read src secrets.json: %v", err)
 	}
 
-	// 2. 成对复制到新目录（含 BOM 与 CRLF）：veri key list 与追加写入全部直接生效。
+	// 2. 整目录复制 secrets/ 到新目录（含 BOM 与 CRLF）：veri key list 与追加写入全部直接生效。
 	dstDir := t.TempDir()
 	dstCfg := filepath.Join(dstDir, spec.ConfigFileName)
-	bom := []byte{0xEF, 0xBB, 0xBF}
-	if err := os.WriteFile(filepath.Join(dstDir, spec.SecretKeyFileName), append(append([]byte{}, bom...), bytes.ReplaceAll(rawKey, []byte("\n"), []byte("\r\n"))...), 0o600); err != nil {
+	dstSecretsDir := filepath.Join(dstDir, spec.SecretsDirName)
+	if err := os.MkdirAll(dstSecretsDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dstDir, spec.SecretsFileName), append(append([]byte{}, bom...), bytes.ReplaceAll(rawSecrets, []byte("\n"), []byte("\r\n"))...), 0o600); err != nil {
+	bom := []byte{0xEF, 0xBB, 0xBF}
+	if err := os.WriteFile(filepath.Join(dstSecretsDir, spec.SecretKeyFileName), append(append([]byte{}, bom...), bytes.ReplaceAll(rawKey, []byte("\n"), []byte("\r\n"))...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dstSecretsDir, spec.SecretsFileName), append(append([]byte{}, bom...), bytes.ReplaceAll(rawSecrets, []byte("\n"), []byte("\r\n"))...), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -246,24 +253,32 @@ func TestCLIKeyCrossDeviceCopyAndErrorDiagnostics(t *testing.T) {
 		t.Fatalf("key set -a on copied vault failed: code=%d err=%s", code, appendErr)
 	}
 
-	// 3. 仅复制 secrets.json 漏拷 secret.key：精准报错、明确指引成对复制且不产生垃圾 secret.key。
+	// 3. 仅复制 secrets.json 漏拷 secret.key：精准报错、明确指引整目录复制且不产生垃圾 secret.key。
 	missingDir := t.TempDir()
 	missingCfg := filepath.Join(missingDir, spec.ConfigFileName)
-	if err := os.WriteFile(filepath.Join(missingDir, spec.SecretsFileName), rawSecrets, 0o600); err != nil {
+	missingSecretsDir := filepath.Join(missingDir, spec.SecretsDirName)
+	if err := os.MkdirAll(missingSecretsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(missingSecretsDir, spec.SecretsFileName), rawSecrets, 0o600); err != nil {
 		t.Fatal(err)
 	}
 	code, _, missingErr := runKeyImportCLI(t, missingCfg, "", "--ui-lang", "zh", "key", "list")
-	if code != 3 || !strings.Contains(missingErr, "缺少 secret.key") || !strings.Contains(missingErr, "一并复制") {
+	if code != 3 || !strings.Contains(missingErr, "缺少 secret.key") || !strings.Contains(missingErr, "复制") {
 		t.Fatalf("expected clear missing-key diagnostic (exit 3), got code=%d err=%s", code, missingErr)
 	}
-	if _, statErr := os.Stat(filepath.Join(missingDir, spec.SecretKeyFileName)); !os.IsNotExist(statErr) {
+	if _, statErr := os.Stat(filepath.Join(missingSecretsDir, spec.SecretKeyFileName)); !os.IsNotExist(statErr) {
 		t.Fatalf("veri key list without secret.key must not create secret.key, stat err=%v", statErr)
 	}
 
 	// 4. 损坏 secrets.json 时执行 veri key unset：返回 exit 3 并输出本地化损坏诊断。
 	corruptDir := t.TempDir()
 	corruptCfg := filepath.Join(corruptDir, spec.ConfigFileName)
-	if err := os.WriteFile(filepath.Join(corruptDir, spec.SecretsFileName), []byte("{corrupt"), 0o600); err != nil {
+	corruptSecretsDir := filepath.Join(corruptDir, spec.SecretsDirName)
+	if err := os.MkdirAll(corruptSecretsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(corruptSecretsDir, spec.SecretsFileName), []byte("{corrupt"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	code, _, unsetErr := runKeyImportCLI(t, corruptCfg, "", "--ui-lang", "zh", "key", "unset", "deepseek")
@@ -321,7 +336,8 @@ func TestCLIKeyNamedVaultSecretsLifecycle(t *testing.T) {
 	if code != 0 || errOut != "" || !strings.Contains(out, "vault:cf_aig_token") || strings.Contains(out, "comma-9999") {
 		t.Fatalf("key set vault:CF_AIG_Token failed: code=%d out=%s err=%s", code, out, errOut)
 	}
-	gotRaw, err := credentials.NewVault(dir).Get("vault:cf_aig_token")
+	secretsDir := filepath.Join(dir, spec.SecretsDirName)
+	gotRaw, err := credentials.NewVault(secretsDir).Get("vault:cf_aig_token")
 	if err != nil || gotRaw != cfVal {
 		t.Fatalf("vault value mismatch (comma must stay intact): (%q, %v)", gotRaw, err)
 	}
@@ -333,10 +349,10 @@ func TestCLIKeyNamedVaultSecretsLifecycle(t *testing.T) {
 	if code, _, errOut := runKeyImportCLI(t, cfgPath, "custom-ds-header-222222\n", "key", "set", "vault:deepseek"); code != 0 || errOut != "" {
 		t.Fatalf("key set vault:deepseek failed: code=%d err=%s", code, errOut)
 	}
-	if gotDS, _ := credentials.NewVault(dir).Get(spec.ProviderDeepSeek); gotDS != "sk-ds-real-111111" {
+	if gotDS, _ := credentials.NewVault(secretsDir).Get(spec.ProviderDeepSeek); gotDS != "sk-ds-real-111111" {
 		t.Fatalf("deepseek provider key corrupted: %q", gotDS)
 	}
-	if gotVDS, _ := credentials.NewVault(dir).Get("vault:deepseek"); gotVDS != "custom-ds-header-222222" {
+	if gotVDS, _ := credentials.NewVault(secretsDir).Get("vault:deepseek"); gotVDS != "custom-ds-header-222222" {
 		t.Fatalf("vault:deepseek corrupted: %q", gotVDS)
 	}
 
@@ -405,7 +421,7 @@ func TestCLIKeyNamedVaultSecretsLifecycle(t *testing.T) {
 	if code != 0 || !strings.Contains(unsetAgain, "No encrypted secret stored for vault:cf_aig_token") {
 		t.Fatalf("repeat key unset vault should report none: code=%d out=%s", code, unsetAgain)
 	}
-	if gotDS, _ := credentials.NewVault(dir).Get(spec.ProviderDeepSeek); gotDS != "sk-ds-real-111111" {
+	if gotDS, _ := credentials.NewVault(secretsDir).Get(spec.ProviderDeepSeek); gotDS != "sk-ds-real-111111" {
 		t.Fatalf("unsetting vault entry must not affect deepseek key: %q", gotDS)
 	}
 }

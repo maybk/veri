@@ -38,7 +38,7 @@ type Loaded struct {
 	FetchProvidersExplicit        bool              // 用户在 config.toml 或 VERI_FETCH_PROVIDERS 中显式配置了 fetch.providers
 	AskProvidersExplicit          bool              // 用户在 config.toml 中显式配置了 ask.providers
 	PermWarning                   bool              // 配置文件含明文密钥且权限过宽（Unix 宽于 0600 或 Windows ACL 暴露）
-	VaultPermWarning              bool              // secrets.json 或 secret.key 权限过宽（Unix 宽于 0600 或 Windows ACL 暴露）
+	VaultPermWarning              bool              // secrets/ 目录、secrets.json 或 secret.key 权限过宽（Unix 宽于 0700/0600 或 Windows ACL 暴露）
 	PlaintextProviders            []string          // config.toml 中存有明文密钥的 Provider 列表（不含明文值）
 	PlaintextHeaderKeys           []string          // config.toml 中存有敏感明文值的 custom_headers 键路径（不含明文值）
 	UnknownKeys                   []string          // config.toml 中当前版本未识别的配置键路径（已忽略，用于向前兼容提示与 doctor 诊断）
@@ -91,53 +91,11 @@ func readConfigFileForPeek(explicitPath string, getenv func(string) string) (str
 	if err != nil {
 		return "", false
 	}
-	info, err := os.Stat(cfgPath)
-	if err != nil || info.IsDir() || info.Size() > maxConfigFileBytes {
+	raw, _, exists, err := readExistingConfigFile(cfgPath)
+	if err != nil || !exists {
 		return "", false
 	}
-	raw, err := os.ReadFile(filepath.Clean(cfgPath)) // #nosec G304 -- local CLI user-specified config file path
-	if err != nil {
-		return "", false
-	}
-	return string(raw), true
-}
-
-// ResolvePath 按三端（macOS / Windows / Linux）统一优先级解析配置文件路径：
-// 1. explicitPath（--config）或 $VERI_CONFIG
-// 2. $XDG_CONFIG_HOME/veri/config.toml（显式设置 XDG_CONFIG_HOME 时）
-// 3. ~/.config/veri/config.toml
-func ResolvePath(explicitPath string, getenv func(string) string) (string, error) {
-	return storage.ResolveConfigFile(spec.ConfigDirName, spec.ConfigFileName, explicitPath, spec.EnvConfig, getenv)
-}
-
-// ResolveDir 返回当前生效的配置文件目录（默认 ~/.config/veri）。
-func ResolveDir(explicitConfigPath string, getenv func(string) string) (string, error) {
-	return storage.ResolveConfigDir(spec.ConfigDirName, spec.ConfigFileName, explicitConfigPath, spec.EnvConfig, getenv)
-}
-
-// ResolveSecretsDir 返回当前生效的本地加密凭据目录：
-// 1. 显式设置 VERI_SECRETS_DIR 时使用该目录（允许自定义 --config 复用共享加密凭据库）
-// 2. 否则跟随生效配置文件所在目录（保持多 Profile 与测试环境的默认隔离）
-func ResolveSecretsDir(explicitConfigPath string, getenv func(string) string) (string, error) {
-	if getenv == nil {
-		getenv = os.Getenv
-	}
-	if raw := strings.TrimSpace(getenv(spec.EnvSecretsDir)); raw != "" {
-		return storage.ExpandHome(raw)
-	}
-	return ResolveDir(explicitConfigPath, getenv)
-}
-
-func resolveSecretsDirFor(cfgDir string, getenv func(string) string) (string, error) {
-	if raw := strings.TrimSpace(getenv(spec.EnvSecretsDir)); raw != "" {
-		return storage.ExpandHome(raw)
-	}
-	return cfgDir, nil
-}
-
-// ResolveCacheDir 按三端统一优先级解析磁盘缓存目录（默认 ~/.cache/veri）。
-func ResolveCacheDir(explicitDir string, getenv func(string) string) (string, error) {
-	return storage.ResolveCacheDir(spec.ConfigDirName, explicitDir, spec.EnvCacheDir, getenv)
+	return raw, true
 }
 
 // Load 加载、合并并校验配置（内置默认 <- config.toml <- secrets.json <- 环境变量）；未知键向前兼容忽略并记录在 Loaded.UnknownKeys。
@@ -299,10 +257,14 @@ func LoadWithEnv(explicitPath string, getenv func(string) string) (*Loaded, erro
 	if fi, sErr := os.Lstat(out.SecretsPath); sErr == nil && fi.Mode().IsRegular() {
 		out.SecretsExists = true
 	}
-	for _, fname := range []string{spec.SecretsFileName, spec.SecretKeyFileName} {
-		if storage.HasBroadPermissions(filepath.Join(secretsDir, fname)) {
-			out.VaultPermWarning = true
-			break
+	if storage.HasBroadDirPermissions(secretsDir) {
+		out.VaultPermWarning = true
+	} else {
+		for _, fname := range []string{spec.SecretsFileName, spec.SecretKeyFileName} {
+			if storage.HasBroadPermissions(filepath.Join(secretsDir, fname)) {
+				out.VaultPermWarning = true
+				break
+			}
 		}
 	}
 

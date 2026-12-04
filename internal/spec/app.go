@@ -13,6 +13,7 @@ const (
 	SchemaVersion          = "veri/v1"
 	ConfigDirName          = "veri"
 	ConfigFileName         = "config.toml"
+	SecretsDirName         = "secrets"
 	SecretsFileName        = "secrets.json"
 	SecretKeyFileName      = "secret.key"
 	SkillAssetPath         = "skills/veri/SKILL.md"

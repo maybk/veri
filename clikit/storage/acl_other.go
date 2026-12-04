@@ -44,3 +44,12 @@ func HasBroadPermissions(path string) bool {
 	}
 	return (info.Mode().Perm() & 0o077) != 0
 }
+
+// HasBroadDirPermissions 检查类 Unix 常规私有目录是否向当前用户以外的主体暴露了访问权限（宽于 0700）。
+func HasBroadDirPermissions(path string) bool {
+	info, err := os.Lstat(path)
+	if err != nil || info.Mode()&os.ModeSymlink != 0 || !info.IsDir() {
+		return false
+	}
+	return (info.Mode().Perm() & 0o077) != 0
+}

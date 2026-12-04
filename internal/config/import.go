@@ -1,7 +1,9 @@
 package config
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -71,16 +73,16 @@ type ImportResult struct {
 	ConfigRemoved bool          `json:"config_removed,omitempty"`
 }
 
-// ImportKeysFromConfig 扫描 config.toml 中的明文 Provider 密钥，批量加密迁入同目录本地 secrets.json，
+// ImportKeysFromConfig 扫描 config.toml 中的明文 Provider 密钥，批量加密迁入默认 secrets/ 凭据库，
 // 并在回读解密校验通过后按原注释排版移除 config.toml 中的明文键（保留 env:VAR 引用与其他配置）。
 func ImportKeysFromConfig(cfgPath string, opts ImportOptions) (ImportResult, error) {
-	return ImportKeysFromConfigToVault(cfgPath, filepath.Dir(cfgPath), opts)
+	return ImportKeysFromConfigToVault(cfgPath, defaultSecretsDirFor(filepath.Dir(cfgPath)), opts)
 }
 
 // ImportKeysFromConfigToVault 将 config.toml 中的明文密钥加密迁入指定 secretsDir 下的 secrets.json。
 func ImportKeysFromConfigToVault(cfgPath, secretsDir string, opts ImportOptions) (ImportResult, error) {
 	if strings.TrimSpace(secretsDir) == "" {
-		secretsDir = filepath.Dir(cfgPath)
+		secretsDir = defaultSecretsDirFor(filepath.Dir(cfgPath))
 	}
 	vault := credentials.NewVault(secretsDir)
 	res := ImportResult{
@@ -91,6 +93,9 @@ func ImportKeysFromConfigToVault(cfgPath, secretsDir string, opts ImportOptions)
 		Entries:     []ImportEntry{},
 	}
 
+	if _, statErr := os.Stat(cfgPath); errors.Is(statErr, fs.ErrNotExist) {
+		return res, nil
+	}
 	if !opts.DryRun {
 		unlock, err := lockConfig(cfgPath)
 		if err != nil {

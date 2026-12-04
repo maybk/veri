@@ -17,7 +17,7 @@ func TestImportKeysFromConfigLifecycleAndSafety(t *testing.T) {
 	cfgPath := filepath.Join(dir, "config.toml")
 
 	// 预先在 vault 中写入一条相同值（keenable）和一条不同值（tavily）测试冲突与幂等清理分支。
-	vault := credentials.NewVault(dir)
+	vault := credentials.NewVault(filepath.Join(dir, spec.SecretsDirName))
 	if err := vault.SetMany(map[string]string{
 		spec.ProviderKeenable: "kn-same-secret-1111",
 		spec.ProviderTavily:   "tvly-existing-vault-2222",
@@ -303,7 +303,7 @@ func TestImportKeysFromConfigRestoresCommentedTemplate(t *testing.T) {
 	if err != nil || crlfRes.ImportedCount != 1 {
 		t.Fatalf("multiline CRLF import = (%+v, %v)", crlfRes, err)
 	}
-	if got, _ := credentials.NewVault(crlfDir).Get(spec.ProviderDeepSeek); got != "sk-ml-1111,sk-ml-2222" {
+	if got, _ := credentials.NewVault(filepath.Join(crlfDir, spec.SecretsDirName)).Get(spec.ProviderDeepSeek); got != "sk-ml-1111,sk-ml-2222" {
 		t.Fatalf("unexpected multiline vault value: %q", got)
 	}
 	crlfAfter, _ := os.ReadFile(crlfPath)
@@ -327,7 +327,7 @@ func TestImportKeysFromConfigRejectsInlineTableBeforeWritingVault(t *testing.T) 
 		t.Fatalf("expected err.config_edit_manual for inline table cleanup, got %v", err)
 	}
 	// 预演拦截必须在写入 secrets.json 之前发生，绝不留下半状态。
-	vault := credentials.NewVault(dir)
+	vault := credentials.NewVault(filepath.Join(dir, spec.SecretsDirName))
 	if _, statErr := os.Stat(vault.SecretsPath()); !os.IsNotExist(statErr) {
 		t.Fatalf("vault must not be written when config cleanup preflight fails, stat err=%v", statErr)
 	}

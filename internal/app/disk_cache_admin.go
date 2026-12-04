@@ -2,11 +2,13 @@ package app
 
 import (
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"veri/clikit/storage"
 	"veri/internal/config"
 )
 
@@ -76,20 +78,20 @@ func InspectCache(loaded *config.Loaded) (CacheInfoResult, error) {
 	}, nil
 }
 
-// ClearDiskCache 仅精准删除 <cacheDir>/v1/ 下符合 veri 缓存文件命名规范的条目与临时文件，严禁对目录执行无差别递归删除。
+// ClearDiskCache 仅精准删除 <cacheDir>/v1/ 下符合 veri 缓存文件命名规范的条目与临时文件，
+// 拒绝跟随符号链接目录，并保留缓存根目录的 CACHEDIR.TAG，严禁对目录执行无差别递归删除。
 func ClearDiskCache(cacheDir string) (CacheClearResult, error) {
 	cleanDir := filepath.Clean(strings.TrimSpace(cacheDir))
 	res := CacheClearResult{Dir: cleanDir}
 	if cleanDir == "" || cleanDir == "." {
 		return res, nil
 	}
-	vDir := filepath.Join(cleanDir, diskCacheSubdir)
-	entries, err := os.ReadDir(vDir)
+	vDir, entries, exists, err := readRegularCacheVersionDir(cleanDir)
 	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return res, nil
-		}
 		return res, err
+	}
+	if !exists {
+		return res, nil
 	}
 	for _, de := range entries {
 		if !de.Type().IsRegular() {
@@ -122,9 +124,8 @@ func statDiskCache(cacheDir string, now time.Time) DiskCacheStats {
 	if cleanDir == "" || cleanDir == "." {
 		return stats
 	}
-	vDir := filepath.Join(cleanDir, diskCacheSubdir)
-	entries, err := os.ReadDir(vDir)
-	if err != nil {
+	vDir, entries, exists, err := readRegularCacheVersionDir(cleanDir)
+	if err != nil || !exists {
 		return stats
 	}
 	for _, de := range entries {
@@ -160,4 +161,31 @@ func statDiskCache(cacheDir string, now time.Time) DiskCacheStats {
 		}
 	}
 	return stats
+}
+
+func readRegularCacheVersionDir(cleanDir string) (vDir string, entries []os.DirEntry, exists bool, err error) {
+	root, _, err := storage.OpenRegularDirNoFollow(cleanDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", nil, false, nil
+		}
+		return "", nil, false, err
+	}
+	_ = root.Close()
+
+	vDir = filepath.Join(cleanDir, diskCacheSubdir)
+	d, _, err := storage.OpenRegularDirNoFollow(vDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return vDir, nil, false, nil
+		}
+		return vDir, nil, false, err
+	}
+	defer func() { _ = d.Close() }()
+
+	entries, err = d.ReadDir(-1)
+	if err != nil {
+		return vDir, nil, false, err
+	}
+	return vDir, entries, true, nil
 }

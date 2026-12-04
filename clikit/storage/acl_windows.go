@@ -172,7 +172,21 @@ func HasBroadPermissions(path string) bool {
 		return false
 	}
 	defer func() { _ = windows.CloseHandle(h) }()
+	return hasBroadDACLForHandle(h)
+}
 
+// HasBroadDirPermissions 检查常规私有目录在 Windows 上是否存在宽权限暴露
+// （NULL DACL 或向非受信任主体授予列举、读写、删除或权限修改权限）。
+func HasBroadDirPermissions(path string) bool {
+	h, err := openRegularDirHandleNoFollow(path, windows.FILE_READ_ATTRIBUTES|windows.READ_CONTROL)
+	if err != nil {
+		return false
+	}
+	defer func() { _ = windows.CloseHandle(h) }()
+	return hasBroadDACLForHandle(h)
+}
+
+func hasBroadDACLForHandle(h windows.Handle) bool {
 	if !volumeSupportsPersistentACLs(h) {
 		return false
 	}

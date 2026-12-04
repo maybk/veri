@@ -159,12 +159,13 @@ func (v *Sealer) createKeyLocked() ([]byte, os.FileInfo, error) {
 	defer clear(payload)
 
 	dir := filepath.Dir(v.keyPath)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := storage.EnsurePrivateDir(dir); err != nil {
 		clear(newKey)
+		if errors.Is(err, os.ErrInvalid) {
+			return nil, nil, fmt.Errorf("%w: %w", ErrMasterKeyInvalid, err)
+		}
 		return nil, nil, err
 	}
-	_ = storage.RestrictPrivateDir(dir)
-	_ = storage.MarkDataDirNoIndex(dir)
 
 	// 先完整落盘并收紧同目录临时文件权限，再通过 os.Link 原子排他地绑定到 secret.key（绝不覆盖已有文件，也无权限暴露窗口）。
 	tmp, err := os.CreateTemp(dir, ".secret.key.tmp-*")

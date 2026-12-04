@@ -14,8 +14,8 @@
 - `registry_builders.go`：检索与网页提取适配器的显式构造函数实现。
 - `registry_answer.go`：纯联网问答适配器（xAI / OpenAI / Anthropic）的显式构造函数实现。
 - `cache.go`：并发安全的双上限（条数与字符总量）泛型 TTL-LRU 内存缓存、统一缓存键/可缓存性判定与 `flightGroup` 并发合并器。
-- `disk_cache.go`：纯 Go gzip 原子本地磁盘缓存、LRU 惰性淘汰与损坏自愈。
-- `disk_cache_admin.go`：本地磁盘缓存策略查看（`InspectCache`）、有效条目统计与安全清理（`ClearDiskCache`）。
+- `disk_cache.go`：纯 Go gzip 原子本地磁盘缓存、`CACHEDIR.TAG` 维护、运行期目录自愈与 LRU 淘汰。
+- `disk_cache_admin.go`：本地磁盘缓存策略查看（`InspectCache`）、条目统计与安全清理（`ClearDiskCache`）。
 - `doctor.go`：配置与凭据路径检查、权限审计、透明代理 Fake-IP 诊断及可选 `--live`（检索源与免费 `local` / `github` 提取）连通性检查。
 
 ## 开发规范

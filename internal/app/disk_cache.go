@@ -50,7 +50,7 @@ type diskCache struct {
 	maxEntries    int
 	logger        *slog.Logger
 	now           func() time.Time
-	dirPrepOnce   sync.Once
+	dirReady      bool
 	lastPrunedAt  time.Time
 	cachedBytes   int64
 	cachedEntries int
@@ -89,6 +89,9 @@ func (c *diskCache) Get(kind, key string) (*core.Envelope, bool) {
 // 若条目仅超出调用方 maxAge 但尚未超过自身 ExpiresAt，不删除磁盘文件以免误清 CLI 侧仍有效的缓存。
 func (c *diskCache) GetWithMaxAge(kind, key string, maxAge time.Duration) (*core.Envelope, bool) {
 	if c == nil || c.rootDir == "" {
+		return nil, false
+	}
+	if !isRegularDirNoFollow(c.rootDir) || !isRegularDirNoFollow(c.versionDir()) {
 		return nil, false
 	}
 	path, ok := c.entryPath(kind, key)
@@ -138,7 +141,12 @@ func (c *diskCache) Set(kind, key string, env *core.Envelope, ttl time.Duration)
 		_ = os.Remove(path)
 		return
 	}
-	c.prepareCacheDirsOnce()
+	if err := c.ensureCacheDirs(); err != nil {
+		if c.logger != nil {
+			c.logger.Debug("disk_cache_dir_prepare_failed", "kind", kind, "err", err)
+		}
+		return
+	}
 	if err := storage.WriteFileAtomic(path, compressed, 0o700, 0o600); err != nil {
 		if c.logger != nil {
 			c.logger.Debug("disk_cache_write_failed", "kind", kind, "err", err)
@@ -149,16 +157,38 @@ func (c *diskCache) Set(kind, key string, env *core.Envelope, ttl time.Duration)
 	c.maybePrune(now, filepath.Base(path), int64(len(compressed)))
 }
 
-// prepareCacheDirsOnce 在首次写盘前创建缓存目录并标记 Windows 免索引属性，
-// 使用 sync.Once 保证并发写入均等待目录就绪后再落盘，确保新建的 v1 子目录与缓存文件继承免索引属性。
-func (c *diskCache) prepareCacheDirsOnce() {
-	c.dirPrepOnce.Do(func() {
-		for _, dir := range []string{c.rootDir, c.versionDir()} {
-			if os.MkdirAll(dir, 0o700) == nil {
-				_ = storage.MarkDataDirNoIndex(dir)
-			}
-		}
-	})
+// ensureCacheDirs 确保缓存根目录、CACHEDIR.TAG 与 v1 子目录均处于私有加固与免索引状态；
+// 热路径仅执行轻量 Lstat 核验，当长驻进程（如 veri mcp）运行期间目录被外部删除时自动重建自愈，
+// 若目录或 CACHEDIR.TAG 被替换为符号链接则严格拒绝写入。
+func (c *diskCache) ensureCacheDirs() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if c.dirReady && isRegularDirNoFollow(c.rootDir) &&
+		isRegularDirNoFollow(c.versionDir()) &&
+		isRegularFileNoFollow(filepath.Join(c.rootDir, storage.CacheDirTagFileName)) {
+		return nil
+	}
+	if err := storage.EnsureCacheDir(c.rootDir); err != nil {
+		c.dirReady = false
+		return err
+	}
+	if err := storage.EnsurePrivateDir(c.versionDir()); err != nil {
+		c.dirReady = false
+		return err
+	}
+	c.dirReady = true
+	return nil
+}
+
+func isRegularDirNoFollow(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink == 0 && info.IsDir()
+}
+
+func isRegularFileNoFollow(path string) bool {
+	info, err := os.Lstat(path)
+	return err == nil && info.Mode()&os.ModeSymlink == 0 && info.Mode().IsRegular()
 }
 
 type cacheFileMeta struct {
@@ -188,9 +218,8 @@ func (c *diskCache) maybePrune(now time.Time, protectName string, addedBytes int
 
 func (c *diskCache) pruneLocked(now time.Time, protectName string) {
 	c.pruneScans++
-	dir := c.versionDir()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
+	dir, entries, exists, err := readRegularCacheVersionDir(c.rootDir)
+	if err != nil || !exists {
 		return
 	}
 

@@ -522,6 +522,47 @@ func TestVaultErrorClassificationAndPermissions(t *testing.T) {
 	})
 }
 
+func TestVaultDeleteLazyAndRejectsSymlinkDir(t *testing.T) {
+	// 1. Delete 对不存在的凭据库必须零副作用，绝不凭空创建目录与 .lock 文件。
+	missingDir := filepath.Join(t.TempDir(), "absent-secrets")
+	missingVault := NewVault(missingDir)
+	removed, err := missingVault.Delete("deepseek")
+	if err != nil || removed {
+		t.Fatalf("Delete on absent vault = (%v, %v), want (false, nil)", removed, err)
+	}
+	if _, statErr := os.Lstat(missingDir); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("Delete on absent vault must not create directory, stat err=%v", statErr)
+	}
+
+	// 2. 凭据目录本身被替换为符号链接时，Vault 与 Sealer 写路径必须报错拒绝写穿。
+	base := t.TempDir()
+	extDir := filepath.Join(base, "external")
+	if err := os.Mkdir(extDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	linkDir := filepath.Join(base, "secrets-link")
+	if err := os.Symlink(extDir, linkDir); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("symlink creation unavailable on Windows: %v", err)
+		}
+		t.Fatalf("Symlink dir: %v", err)
+	}
+
+	linkVault := NewVault(linkDir)
+	if err := linkVault.Set("deepseek", "sk-never-write"); !errors.Is(err, ErrVaultCorrupted) {
+		t.Fatalf("Vault.Set in symlink dir err = %v, want ErrVaultCorrupted", err)
+	}
+	if err := linkVault.SetMany(map[string]string{"exa": "sk-never-write"}); !errors.Is(err, ErrVaultCorrupted) {
+		t.Fatalf("Vault.SetMany in symlink dir err = %v, want ErrVaultCorrupted", err)
+	}
+	if _, err := New(linkDir).Encrypt("sk-never-write"); !errors.Is(err, ErrMasterKeyInvalid) {
+		t.Fatalf("Sealer.Encrypt in symlink dir err = %v, want ErrMasterKeyInvalid", err)
+	}
+	if entries, err := os.ReadDir(extDir); err != nil || len(entries) != 0 {
+		t.Fatalf("external dir must remain untouched, entries=%v err=%v", entries, err)
+	}
+}
+
 func BenchmarkSealerDecryptCached(b *testing.B) {
 	sealer := New(b.TempDir())
 	sealed, err := sealer.Encrypt("sk-benchmark-secret-key-1234567890")

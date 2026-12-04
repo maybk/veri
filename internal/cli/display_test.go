@@ -53,7 +53,7 @@ func TestProvidersKeyListDoctorAndHelpAlignment(t *testing.T) {
 	if err := os.WriteFile(cfgPath, []byte("[providers.deepseek]\napi_key = \"sk-plain-config-1234\"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	vault := credentials.NewVault(tmpDir)
+	vault := credentials.NewVault(filepath.Join(tmpDir, spec.SecretsDirName))
 	if err := vault.Set("tinyfish", "sk-vault-secret-5678"); err != nil {
 		t.Fatal(err)
 	}

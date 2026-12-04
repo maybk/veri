@@ -6,19 +6,20 @@
 
 ```text
 ~/.config/veri/
-├── config.toml                # 可选：仅存放自定义配置项（未设置项随版本自动更新）
-├── secrets.json               # veri key 保存的本地加密凭据库（仅当前用户可读写）
-└── secret.key                 # 三端通用的加密主密钥（仅当前用户可读写）
+├── config.toml                # 可选：自定义配置（未设置项随版本自动更新，可安全同步）
+└── secrets/                   # 按需创建：本地加密凭据目录（仅当前用户可读写）
+    ├── secrets.json           # veri key 保存的加密凭据库
+    └── secret.key             # 三端通用的加密主密钥
 ```
 
-> **跨设备迁移**：将 `~/.config/veri/` 下的 `secrets.json` 与 `secret.key`（及可选 `config.toml`）一并复制到另一台 macOS / Windows / Linux 设备的同名目录即可直接使用，切勿上传至公开仓库。
+> **跨设备迁移**：将 `~/.config/veri/secrets/`（含 `secrets.json` 与 `secret.key`，及可选 `config.toml`）复制到另一台 macOS / Windows / Linux 设备的对应位置即可直接使用，切勿上传至公开仓库。
 
 多层配置与凭据按以下优先级从高到低生效：
 
 1. **命令行标志 / MCP 请求参数**（如 `-p`、`--strategy`、`--timeout`、`--ui-lang`）
 2. **`VERI_*` 行为环境变量**（如 `VERI_PROVIDERS`、`VERI_FETCH_STRATEGY`、`VERI_LANG`）
 3. **厂商密钥环境变量**（如 `DEEPSEEK_API_KEY`、`EXA_API_KEY`；含 MCP 客户端 `env` 注入项，始终优先于本地文件）
-4. **本地加密凭据库**（`~/.config/veri/secrets.json`，由 `veri key` 写入）
+4. **本地加密凭据库**（`~/.config/veri/secrets/secrets.json`，由 `veri key` 写入）
 5. **TOML 配置文件**（`~/.config/veri/config.toml` 中的 `env:` 引用或明文 `api_key`）
 6. **内置默认值**
 
@@ -168,7 +169,7 @@ veri config show                               # 查看合并并脱敏后的生�
 | 变量名 | 作用 |
 | --- | --- |
 | `VERI_CONFIG` | 覆盖配置文件路径 |
-| `VERI_SECRETS_DIR` | 指定本地加密凭据目录（默认跟随生效配置文件目录，便于跨 `--config` 复用密钥） |
+| `VERI_SECRETS_DIR` | 指定本地加密凭据目录（默认使用生效配置目录下的 `secrets/` 子目录，便于跨 `--config` 复用密钥） |
 | `VERI_LANG` | 覆盖终端界面语言（`auto` / `zh` / `en`，兼容标准 Locale） |
 | `VERI_PROVIDERS` | 覆盖 `search.providers`（逗号分隔） |
 | `VERI_FETCH_PROVIDERS` | 覆盖 `fetch.providers`（逗号分隔） |
@@ -187,6 +188,6 @@ veri config show                               # 查看合并并脱敏后的生�
 
 1. **SSRF 防护、内网隔离与透明代理兼容**：本地网页抓取在拨号阶段校验目标 IP 并逐跳复验重定向，默认拦截回环、私网、链路本地、云元数据（`169.254.169.254`）与 CGNAT 地址；仅对普通公网域名放行 `network.fake_ip_cidrs` 静态白名单与自动识别的透明代理 Fake-IP 网段，IP 字面量及 `.local` / `.internal` 等内网保留主机名始终拦截。本机、内网及直连解析为私网的目标仅在本地处理，严禁发往外部云端源（显式指定 `-p local` 可确保始终本地抓取）；GitHub 与各厂商 API 端点阻断 HTTPS 降级与回环跳转，跨源重定向仅放行无请求体的 `GET` / `HEAD` 并剥离鉴权与自定义头。
 2. **计费安全重试与冷却轮换**：请求发出后若发生读超时或连接中断，客户端禁止同源自动重放以防重复扣费（联网问答在可能已计费时不再切换其他服务商）；仅对明确未扣费的 `408 / 429 / 500 / 502 / 503 / 504 / 529` 或池内备用密钥最多重试 1 次，并按限流、欠费、鉴权失败分级冷却隔离。
-3. **全链路凭据脱敏、权限审计与并发写入保护**：`veri config show`（含 `--overrides`）、`veri config get`、错误提示与诊断日志自动遮蔽已知密钥、认证头、代理密码与敏感查询参数；`veri config set` 拒绝写入明文 `api_key` / `token`；若含明文密钥的配置文件或凭据库权限过宽（Unix 宽于 `0600` 或 Windows ACL 向非受信任账户开放），启动与 `veri doctor` 均会告警；配置与加密凭据写入自带文件锁，防止并发覆盖。
+3. **全链路凭据脱敏、权限审计与并发写入保护**：`veri config show`（含 `--overrides`）、`veri config get`、错误提示与诊断日志自动遮蔽已知密钥、认证头、代理密码与敏感查询参数；`veri config set` 拒绝写入明文 `api_key` / `token`；若含明文密钥的配置文件或凭据目录及其密钥文件权限过宽，启动与 `veri doctor` 均会告警；配置与加密凭据写入自带文件锁，防止并发覆盖。
 4. **外部网页内容隔离与隐形注入清洗**：MCP 文本输出默认包裹在带单次随机边界标识的 `<untrusted_web_content id="...">` 标签内并转义内嵌同名标签以防伪造提前闭合；同时剥离不可见格式控制符/变体选择符与零可见度 CSS 隐藏节点，降低间接提示注入风险。
-5. **缓存安全边界**：磁盘缓存按 `0700`/`0600` 原子写入且以哈希命名；拒绝缓存内网/回环目标、低质保底页、不完整融合结果与 `Cache-Control: no-store` 响应；检索与抓取缓存按生效配置与 GitHub 令牌指纹隔离，并按当前 TTL 生效；`veri cache clear` 仅清理受管缓存文件。
+5. **缓存安全边界**：磁盘缓存以仅当前用户可访问权限原子写入并标记自动排除备份；拒绝缓存内网/回环目标、低质保底页、不完整融合结果与 `Cache-Control: no-store` 响应；检索与抓取缓存按生效配置与 GitHub 令牌指纹隔离，并按当前 TTL 生效；`veri cache clear` 仅清理受管缓存文件。

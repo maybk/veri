@@ -357,10 +357,11 @@ func TestXAIConfigSourcesAndCustomHeaders(t *testing.T) {
 			urlPassSecret = "urlPass99Secret"
 		)
 		dir := t.TempDir()
-		if _, err := SaveNamedVaultSecret(dir, "vault:cf_aig_token", vaultSecret); err != nil {
+		secretsDir := filepath.Join(dir, spec.SecretsDirName)
+		if _, err := SaveNamedVaultSecret(secretsDir, "vault:cf_aig_token", vaultSecret); err != nil {
 			t.Fatalf("SaveNamedVaultSecret: %v", err)
 		}
-		if _, err := SaveNamedVaultSecret(dir, "vault:unused_entry", "unused-vault-secret-6666"); err != nil {
+		if _, err := SaveNamedVaultSecret(secretsDir, "vault:unused_entry", "unused-vault-secret-6666"); err != nil {
 			t.Fatalf("SaveNamedVaultSecret(unused): %v", err)
 		}
 		p := filepath.Join(dir, "config.toml")

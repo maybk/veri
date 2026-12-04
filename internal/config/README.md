@@ -8,7 +8,8 @@
 - `config.go`：顶层与核心功能域配置结构体（含 `[ask]`、`[mcp]` 与 `[cache]` 继承策略）及全树自动脱敏快照构造。
 - `providers.go`：各内置 Provider 配置结构体与基于 `toml` 标签的凭据/权重反射访问。
 - `defaults.go`：内置默认配置树。
-- `load.go`：三端配置、凭据（`VERI_SECRETS_DIR`）与缓存目录解析、未知 TOML 键收集、环境变量合并与文件权限审计。
+- `paths.go`：三端配置、凭据（`secrets/` 与 `VERI_SECRETS_DIR`）及缓存目录解析。
+- `load.go`：配置安全加载、未知 TOML 键收集、环境变量合并及目录与文件权限审计。
 - `unknown.go`：未识别 TOML 键叶子路径归一化与编辑期原样保留校验。
 - `keys.go`：配置键 Schema 反射索引、查找与拼写建议。
 - `inspect.go`：单键脱敏生效值查询（含指针覆写继承）与 `config.toml` 自定义覆盖视图导出。

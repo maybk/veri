@@ -53,8 +53,8 @@ func TestMCPServerInMemoryIntegration(t *testing.T) {
 	cfgDir := t.TempDir()
 	cacheDir := t.TempDir()
 	cfgPath := filepath.Join(cfgDir, "config.toml")
-	// 先在 secrets.json 写入一把默认加密 Key，再通过 MCP 环境变量覆盖，验证统一配置与 MCP env 优先生效
-	if err := credentials.NewVault(cfgDir).Set("deepseek", "sk-vault-default-1111"); err != nil {
+	// 先在 secrets/secrets.json 写入一把默认加密 Key，再通过 MCP 环境变量覆盖，验证统一配置与 MCP env 优先生效
+	if err := credentials.NewVault(filepath.Join(cfgDir, spec.SecretsDirName)).Set("deepseek", "sk-vault-default-1111"); err != nil {
 		t.Fatal(err)
 	}
 	loaded, err := config.LoadWithEnv(cfgPath, func(k string) string {

@@ -177,6 +177,54 @@ func TestWindowsRestrictPrivateDirAndNoIndex(t *testing.T) {
 		if !isPrivateProtectedDir(h, trusted) {
 			t.Fatal("expected RestrictPrivateDir directory to satisfy isPrivateProtectedDir")
 		}
+		if HasBroadDirPermissions(dataDir) {
+			t.Fatal("expected RestrictPrivateDir directory not to report broad permissions")
+		}
+		usersSID, err := windows.CreateWellKnownSid(windows.WinBuiltinUsersSid)
+		if err != nil {
+			t.Fatalf("CreateWellKnownSid(Users): %v", err)
+		}
+		var dirPinner runtime.Pinner
+		defer dirPinner.Unpin()
+		dirPinner.Pin(usersSID)
+		dirSD, err := windows.GetNamedSecurityInfo(dataDir, windows.SE_FILE_OBJECT, windows.DACL_SECURITY_INFORMATION)
+		if err != nil {
+			t.Fatalf("GetNamedSecurityInfo(dir): %v", err)
+		}
+		oldDirDACL, _, err := dirSD.DACL()
+		if err != nil {
+			t.Fatalf("dirSD.DACL: %v", err)
+		}
+		broadDirDACL, err := windows.ACLFromEntries([]windows.EXPLICIT_ACCESS{{
+			AccessPermissions: windows.FILE_GENERIC_READ,
+			AccessMode:        windows.GRANT_ACCESS,
+			Inheritance:       windows.CONTAINER_INHERIT_ACE | windows.OBJECT_INHERIT_ACE,
+			Trustee: windows.TRUSTEE{
+				TrusteeForm:  windows.TRUSTEE_IS_SID,
+				TrusteeType:  windows.TRUSTEE_IS_ALIAS,
+				TrusteeValue: windows.TrusteeValueFromSID(usersSID),
+			},
+		}}, oldDirDACL)
+		if err != nil {
+			t.Fatalf("ACLFromEntries(dir): %v", err)
+		}
+		if err := windows.SetNamedSecurityInfo(
+			dataDir,
+			windows.SE_FILE_OBJECT,
+			windows.DACL_SECURITY_INFORMATION|windows.PROTECTED_DACL_SECURITY_INFORMATION,
+			nil, nil, broadDirDACL, nil,
+		); err != nil {
+			t.Fatalf("SetNamedSecurityInfo(dir broad): %v", err)
+		}
+		if !HasBroadDirPermissions(dataDir) {
+			t.Fatal("expected directory with BUILTIN\\Users ACE to report broad permissions")
+		}
+		if err := RestrictPrivateDir(dataDir); err != nil {
+			t.Fatalf("RestrictPrivateDir(re-tighten): %v", err)
+		}
+		if HasBroadDirPermissions(dataDir) {
+			t.Fatal("expected re-tightened directory not to report broad permissions")
+		}
 	}
 
 	filePath := filepath.Join(parent, "plain.txt")

@@ -17,6 +17,12 @@ func OpenRegularFileNoFollow(path string) (*os.File, os.FileInfo, error) {
 	return openRegularNoFollow(path)
 }
 
+// OpenRegularDirNoFollow 以不跟随符号链接与重解析点的方式原子只读打开常规目录，
+// 拒绝普通文件、命名管道、符号链接与重解析点，并返回与句柄同源的目录元信息。
+func OpenRegularDirNoFollow(path string) (*os.File, os.FileInfo, error) {
+	return openRegularDirNoFollow(path)
+}
+
 // ReadRegularFileBounded 防符号链接/重解析点打开并读取不超过 maxBytes 的常规文件，拒绝目录、管道与超大文件。
 func ReadRegularFileBounded(path string, maxBytes int64) ([]byte, error) {
 	data, _, err := ReadRegularFileBoundedWithInfo(path, maxBytes)

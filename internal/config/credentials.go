@@ -290,7 +290,7 @@ func vaultAccessError(cfgDir string, err error) error {
 	switch {
 	case errors.Is(err, credentials.ErrMasterKeyMissing):
 		return core.WrapError(core.CodeAuthFailed, fmt.Sprintf("%s is missing in %q: %v", spec.SecretKeyFileName, cfgDir, err), err).
-			WithHint("Copy both `secret.key` and `secrets.json` together when migrating across devices; to reset, delete `secrets.json` and run `veri key set <provider>` or `veri key import`.").
+			WithHint("Copy both `secret.key` and `secrets.json` together into that directory when migrating across devices; to reset, delete `secrets.json` and run `veri key set <provider>` or `veri key import`.").
 			WithI18n("err.vault_key_missing", "hint.vault_key_missing").
 			WithParam("dir", cfgDir)
 	case errors.Is(err, credentials.ErrMasterKeyInvalid):
@@ -305,7 +305,7 @@ func vaultAccessError(cfgDir string, err error) error {
 			WithParam("dir", cfgDir)
 	case errors.Is(err, fs.ErrPermission):
 		return core.WrapError(core.CodeAuthFailed, fmt.Sprintf("permission denied accessing credentials in %q: %v", cfgDir, err), err).
-			WithHint("Check ownership and read/write permissions for `secrets.json` and `secret.key` in that directory.").
+			WithHint("Check ownership and read/write permissions for that directory and its `secrets.json` and `secret.key` files.").
 			WithI18n("err.vault_permission_denied", "hint.vault_permission_denied").
 			WithParam("dir", cfgDir)
 	default:

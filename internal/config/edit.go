@@ -3,6 +3,8 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"maps"
 	"math"
 	"os"
@@ -137,6 +139,9 @@ func UnsetValue(path, rawKey string) (UnsetResult, error) {
 	}
 	info := entry.info
 
+	if _, statErr := os.Stat(path); errors.Is(statErr, fs.ErrNotExist) {
+		return UnsetResult{Path: path, Key: info.Key, Changed: false}, nil
+	}
 	unlock, err := lockConfig(path)
 	if err != nil {
 		return UnsetResult{}, err
@@ -345,8 +350,8 @@ func decodeTOML(path, raw string) (Config, toml.MetaData, error) {
 }
 
 func readExistingConfigFile(path string) (string, os.FileMode, bool, error) {
-	fi, err := os.Stat(path)
-	if errors.Is(err, os.ErrNotExist) {
+	f, err := os.Open(filepath.Clean(path)) // #nosec G304 -- local CLI user-specified config file path
+	if errors.Is(err, fs.ErrNotExist) {
 		return "", 0, false, nil
 	}
 	if err != nil {
@@ -354,23 +359,41 @@ func readExistingConfigFile(path string) (string, os.FileMode, bool, error) {
 			WithMsgKey("err.config_read_failed").
 			WithParam("path", path)
 	}
-	if fi.IsDir() {
+	defer func() { _ = f.Close() }()
+
+	info, err := f.Stat()
+	if err != nil {
+		return "", 0, false, core.WrapError(core.CodeInvalidArgument, fmt.Sprintf("cannot access config %q", path), err).
+			WithMsgKey("err.config_read_failed").
+			WithParam("path", path)
+	}
+	if info.IsDir() {
 		return "", 0, false, core.NewError(core.CodeInvalidArgument, fmt.Sprintf("config path %q is a directory", path)).
 			WithMsgKey("err.config_is_dir").
 			WithParam("path", path)
 	}
-	if fi.Size() > maxConfigFileBytes {
+	if !info.Mode().IsRegular() {
+		return "", 0, false, core.NewError(core.CodeInvalidArgument, fmt.Sprintf("config path %q is not a regular file", path)).
+			WithMsgKey("err.config_read_failed").
+			WithParam("path", path)
+	}
+	if info.Size() > maxConfigFileBytes {
 		return "", 0, false, core.NewError(core.CodeInvalidArgument, fmt.Sprintf("config file %q exceeds %d bytes", path, maxConfigFileBytes)).
 			WithMsgKey("err.config_read_failed").
 			WithParam("path", path)
 	}
-	raw, err := os.ReadFile(filepath.Clean(path)) // #nosec G304 -- local CLI user-specified config file path
+	raw, err := io.ReadAll(io.LimitReader(f, maxConfigFileBytes+1))
 	if err != nil {
 		return "", 0, false, core.WrapError(core.CodeInvalidArgument, fmt.Sprintf("failed to read config %q", path), err).
 			WithMsgKey("err.config_read_failed").
 			WithParam("path", path)
 	}
-	return string(raw), fi.Mode(), true, nil
+	if len(raw) > maxConfigFileBytes {
+		return "", 0, false, core.NewError(core.CodeInvalidArgument, fmt.Sprintf("config file %q exceeds %d bytes", path, maxConfigFileBytes)).
+			WithMsgKey("err.config_read_failed").
+			WithParam("path", path)
+	}
+	return string(storage.StripUTF8BOM(raw)), info.Mode(), true, nil
 }
 
 func verifyEditedTOML(path, edited string, entry keyEntry, expected any, wantDefined bool) (Config, Config, toml.MetaData, error) {
