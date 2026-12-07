@@ -7,7 +7,7 @@
 #
 # Environment variables:
 #   VERI_INSTALL_DIR     Target directory containing veri.exe (default: %LOCALAPPDATA%\veri\bin)
-#   VERI_PURGE           Set to 1/true/yes to also remove %USERPROFILE%\.config\veri and %USERPROFILE%\.cache\veri
+#   VERI_PURGE           Set to 1/true/yes to also remove %USERPROFILE%\.config\veri and %LOCALAPPDATA%\veri\cache
 #   VERI_DRY_RUN         Set to 1/true/yes to preview actions without modifying files or registry
 
 param(
@@ -49,7 +49,7 @@ Usage: uninstall.ps1 [-InstallDir <dir>] [-Purge] [-DryRun] [-Help]
 
 Options:
   -InstallDir <dir>  Directory containing veri.exe (default: %LOCALAPPDATA%\veri\bin)
-  -Purge             Also remove local config, encrypted keys (%USERPROFILE%\.config\veri), and cache (%USERPROFILE%\.cache\veri)
+  -Purge             Also remove local config, encrypted keys (%USERPROFILE%\.config\veri), and cache (%LOCALAPPDATA%\veri\cache)
   -DryRun            Show what would be removed without making changes
   -Help              Show this help message
 
@@ -433,32 +433,55 @@ function Remove-FromUserPath([string]$DirToRemove, [bool]$IsDryRun) {
     return $removedPersistently
 }
 
-function Remove-SafeVeriDir([string]$DirPath, [string]$Label, [string]$UserHome, [bool]$IsDryRun) {
+function Remove-SafeVeriDir(
+    [string]$DirPath,
+    [string]$Label,
+    [string]$UserHome,
+    [string]$LocalAppData,
+    [string]$ExpectedLeaf,
+    [string]$ExpectedParentLeaf,
+    [bool]$IsDryRun
+) {
     if ([string]::IsNullOrWhiteSpace($DirPath) -or -not (Test-Path -LiteralPath $DirPath -PathType Container)) {
-        return
+        return $false
     }
     if (Test-IsUnsafeRootDir $DirPath) {
-        return
+        return $false
     }
     if (Test-IsReparsePoint $DirPath) {
         Write-Host "Skipping symlink/reparse point for ${Label}: $DirPath"
-        return
+        return $false
     }
     $item = Get-Item -LiteralPath $DirPath -Force
-    if ($item.Name.ToLowerInvariant() -ne $AppName) {
-        return
+    if ($item.Name.ToLowerInvariant() -ne $ExpectedLeaf.ToLowerInvariant()) {
+        return $false
+    }
+    if (-not [string]::IsNullOrWhiteSpace($ExpectedParentLeaf)) {
+        $parent = $item.Parent
+        if ($null -eq $parent -or $parent.Name.ToLowerInvariant() -ne $ExpectedParentLeaf.ToLowerInvariant()) {
+            return $false
+        }
+        if (Test-IsReparsePoint $parent.FullName) {
+            Write-Host "Skipping symlink/reparse point parent for ${Label}: $DirPath"
+            return $false
+        }
     }
     $normDir = Normalize-PathForCompare $DirPath
     $normHome = Normalize-PathForCompare $UserHome
+    $normLocal = Normalize-PathForCompare $LocalAppData
     if ($normDir -eq $normHome -or $normDir -eq "$normHome/.config" -or $normDir -eq "$normHome/.cache") {
-        return
+        return $false
+    }
+    if (-not [string]::IsNullOrWhiteSpace($normLocal) -and ($normDir -eq $normLocal -or $normDir -eq "$normLocal/$AppName")) {
+        return $false
     }
     if ($IsDryRun) {
         Write-Host "[dry-run] Would remove ${Label}: $DirPath"
-        return
+        return $true
     }
     Remove-DirectoryNoFollow $DirPath
     Write-Host "Removed ${Label}: $DirPath"
+    return $true
 }
 
 $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
@@ -552,24 +575,15 @@ if ($IsDefaultDest -or ($RemovedBinary -and $destEmptyAfter)) {
     Write-Host "Kept $Dest on your user PATH because it still contains other files."
 }
 
-# Remove empty default %LOCALAPPDATA%\veri\bin and %LOCALAPPDATA%\veri directories (never following reparse points).
+# Remove empty default %LOCALAPPDATA%\veri\bin directory (never following reparse points).
+$removedDefaultBin = $false
 if ($IsDefaultDest -and (Test-Path -LiteralPath $Dest -PathType Container) -and (-not (Test-IsReparsePoint $Dest)) -and $destEmptyAfter) {
     if ($DryRun) {
         Write-Host "[dry-run] Would remove empty directory $Dest"
-        if ((Test-Path -LiteralPath $DefaultRootDir -PathType Container) -and (-not (Test-IsReparsePoint $DefaultRootDir))) {
-            $rootSiblings = @(Get-ChildItem -LiteralPath $DefaultRootDir -Force -ErrorAction SilentlyContinue | Where-Object {
-                (Normalize-PathForCompare $_.FullName) -ne (Normalize-PathForCompare $Dest)
-            })
-            if ($rootSiblings.Count -eq 0) {
-                Write-Host "[dry-run] Would remove empty directory $DefaultRootDir"
-            }
-        }
     } else {
         Remove-Item -LiteralPath $Dest -Force -ErrorAction SilentlyContinue
-        if ((Test-Path -LiteralPath $DefaultRootDir -PathType Container) -and (-not (Test-IsReparsePoint $DefaultRootDir)) -and (Test-DirIsEmpty $DefaultRootDir)) {
-            Remove-Item -LiteralPath $DefaultRootDir -Force -ErrorAction SilentlyContinue
-        }
     }
+    $removedDefaultBin = $true
 }
 
 # Warn if another veri binary/shim resolves on PATH (works accurately under -DryRun too).
@@ -594,7 +608,7 @@ if ($null -ne $otherCmd) {
 }
 
 $configDir = if ($userHome) { Join-Path $userHome ".config\$AppName" } else { "" }
-$cacheDir = if ($userHome) { Join-Path $userHome ".cache\$AppName" } else { "" }
+$cacheDir = if (-not [string]::IsNullOrWhiteSpace($DefaultRootDir)) { Join-Path $DefaultRootDir "cache" } else { "" }
 $skillDir = if ($userHome) { Join-Path $userHome ".agents\skills\$AppName" } else { "" }
 
 $xdgConfigDir = ""
@@ -612,9 +626,10 @@ if (-not [string]::IsNullOrWhiteSpace($env:XDG_CACHE_HOME) -and (-not (Test-IsUn
     }
 }
 
+$removedDefaultCache = $false
 if ($Purge) {
-    Remove-SafeVeriDir -DirPath $cacheDir -Label "cache directory" -UserHome $userHome -IsDryRun ([bool]$DryRun)
-    Remove-SafeVeriDir -DirPath $configDir -Label "config & credentials directory" -UserHome $userHome -IsDryRun ([bool]$DryRun)
+    $removedDefaultCache = Remove-SafeVeriDir -DirPath $cacheDir -Label "cache directory" -UserHome $userHome -LocalAppData $localAppData -ExpectedLeaf "cache" -ExpectedParentLeaf $AppName -IsDryRun ([bool]$DryRun)
+    [void](Remove-SafeVeriDir -DirPath $configDir -Label "config & credentials directory" -UserHome $userHome -LocalAppData $localAppData -ExpectedLeaf $AppName -ExpectedParentLeaf ".config" -IsDryRun ([bool]$DryRun))
 
     $customNotes = New-Object System.Collections.Generic.List[string]
     if (-not [string]::IsNullOrWhiteSpace($env:VERI_CONFIG))      { [void]$customNotes.Add("  - VERI_CONFIG: $env:VERI_CONFIG") }
@@ -649,6 +664,26 @@ if ($Purge) {
         foreach ($note in $keptNotes) {
             Write-Host $note
         }
+    }
+}
+
+# Remove empty default %LOCALAPPDATA%\veri root directory once bin/ and (under -Purge) cache/ are gone.
+if (($removedDefaultBin -or $removedDefaultCache) -and
+    (-not [string]::IsNullOrWhiteSpace($DefaultRootDir)) -and
+    (Test-Path -LiteralPath $DefaultRootDir -PathType Container) -and
+    (-not (Test-IsReparsePoint $DefaultRootDir))) {
+    if ($DryRun) {
+        $excluded = @()
+        if ($removedDefaultBin) { $excluded += (Normalize-PathForCompare $Dest) }
+        if ($removedDefaultCache) { $excluded += (Normalize-PathForCompare $cacheDir) }
+        $rootSiblings = @(Get-ChildItem -LiteralPath $DefaultRootDir -Force -ErrorAction SilentlyContinue | Where-Object {
+            $excluded -notcontains (Normalize-PathForCompare $_.FullName)
+        })
+        if ($rootSiblings.Count -eq 0) {
+            Write-Host "[dry-run] Would remove empty directory $DefaultRootDir"
+        }
+    } elseif (Test-DirIsEmpty $DefaultRootDir) {
+        Remove-Item -LiteralPath $DefaultRootDir -Force -ErrorAction SilentlyContinue
     }
 }
 

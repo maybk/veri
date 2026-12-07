@@ -124,6 +124,9 @@ func TestResolveCacheDirPrecedence(t *testing.T) {
 		t.Fatalf("ResolveCacheDir default failed: %v", err)
 	}
 	wantDef := filepath.Join(tmpHome, ".cache", "demoapp")
+	if runtime.GOOS == "windows" {
+		wantDef = filepath.Join(tmpHome, "AppData", "Local", "demoapp", "cache")
+	}
 	if defDir != wantDef {
 		t.Fatalf("default cache dir = %q, want %q", defDir, wantDef)
 	}
@@ -158,5 +161,80 @@ func TestResolveCacheDirPrecedence(t *testing.T) {
 	})
 	if err != nil || gotExplicit != filepath.Join(tmpHome, "explicit-cache") {
 		t.Fatalf("explicit cache dir = (%q, %v)", gotExplicit, err)
+	}
+}
+
+func TestResolveCacheDirPlatformDefaults(t *testing.T) {
+	tmpHome := t.TempDir()
+	t.Setenv("HOME", tmpHome)
+	t.Setenv("USERPROFILE", tmpHome)
+
+	localAppData := filepath.Join(tmpHome, "LocalAppData")
+	xdgDir := filepath.Join(tmpHome, "xdg-cache")
+
+	// macOS / Linux 始终使用 ~/.cache/<app>，不受 LOCALAPPDATA 干扰。
+	for _, goos := range []string{"darwin", "linux"} {
+		got, err := resolveCacheDirForOS(goos, "demoapp", "", "DEMO_CACHE_DIR", func(k string) string {
+			if k == "LOCALAPPDATA" {
+				return localAppData
+			}
+			return ""
+		})
+		want := filepath.Join(tmpHome, ".cache", "demoapp")
+		if err != nil || got != want {
+			t.Fatalf("resolveCacheDirForOS(%s) = (%q, %v), want %q", goos, got, err, want)
+		}
+	}
+
+	// Windows 默认优先使用 %LOCALAPPDATA%\<app>\cache（兼容 LOCALAPPDATA 与 LocalAppData 大小写）。
+	for _, envKey := range []string{"LOCALAPPDATA", "LocalAppData"} {
+		got, err := resolveCacheDirForOS("windows", "demoapp", "", "DEMO_CACHE_DIR", func(k string) string {
+			if k == envKey {
+				return localAppData
+			}
+			return ""
+		})
+		want := filepath.Join(localAppData, "demoapp", "cache")
+		if err != nil || got != want {
+			t.Fatalf("resolveCacheDirForOS(windows, %s) = (%q, %v), want %q", envKey, got, err, want)
+		}
+	}
+
+	// Windows 下 LOCALAPPDATA 未设置时回退到 %USERPROFILE%\AppData\Local\<app>\cache。
+	gotFallback, err := resolveCacheDirForOS("windows", "demoapp", "", "DEMO_CACHE_DIR", func(string) string { return "" })
+	wantFallback := filepath.Join(tmpHome, "AppData", "Local", "demoapp", "cache")
+	if err != nil || gotFallback != wantFallback {
+		t.Fatalf("resolveCacheDirForOS(windows fallback) = (%q, %v), want %q", gotFallback, err, wantFallback)
+	}
+
+	// Windows 下显式设置 XDG_CACHE_HOME / 应用环境变量时优先级高于 LOCALAPPDATA。
+	gotWinXDG, err := resolveCacheDirForOS("windows", "demoapp", "", "DEMO_CACHE_DIR", func(k string) string {
+		switch k {
+		case "XDG_CACHE_HOME":
+			return xdgDir
+		case "LOCALAPPDATA":
+			return localAppData
+		default:
+			return ""
+		}
+	})
+	if err != nil || gotWinXDG != filepath.Join(xdgDir, "demoapp") {
+		t.Fatalf("resolveCacheDirForOS(windows XDG) = (%q, %v)", gotWinXDG, err)
+	}
+
+	gotWinEnv, err := resolveCacheDirForOS("windows", "demoapp", "", "DEMO_CACHE_DIR", func(k string) string {
+		switch k {
+		case "DEMO_CACHE_DIR":
+			return "~/win-env-cache"
+		case "XDG_CACHE_HOME":
+			return xdgDir
+		case "LOCALAPPDATA":
+			return localAppData
+		default:
+			return ""
+		}
+	})
+	if err != nil || gotWinEnv != filepath.Join(tmpHome, "win-env-cache") {
+		t.Fatalf("resolveCacheDirForOS(windows env) = (%q, %v)", gotWinEnv, err)
 	}
 }

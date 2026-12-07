@@ -31,6 +31,12 @@ grep -Fq 'DoNotExpandEnvironmentNames' "$uninstall_ps1"
 grep -Fq 'RegistryValueKind' "$uninstall_ps1"
 grep -Fq 'ReparsePoint' "$uninstall_ps1"
 grep -Fq 'Remove-DirectoryNoFollow' "$uninstall_ps1"
+grep -Fq '%LOCALAPPDATA%\veri\cache' "$uninstall_ps1"
+grep -Fq 'Join-Path $DefaultRootDir "cache"' "$uninstall_ps1"
+if grep -Fq '%USERPROFILE%\.cache\veri' "$uninstall_ps1"; then
+  echo "uninstall.ps1 must use %LOCALAPPDATA%\\veri\\cache instead of legacy %USERPROFILE%\\.cache\\veri" >&2
+  exit 1
+fi
 grep -Fq 'scoop uninstall' "$uninstall_ps1"
 grep -Fq 'winget uninstall' "$uninstall_ps1"
 grep -Fq 'npm uninstall -g' "$uninstall_ps1"

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -23,8 +24,26 @@ func TestCacheConfigDefaultsAndInheritance(t *testing.T) {
 	}
 
 	wantCacheDir := filepath.Join(tmpHome, ".cache", "veri")
+	if runtime.GOOS == "windows" {
+		wantCacheDir = filepath.Join(tmpHome, "AppData", "Local", "veri", "cache")
+	}
 	if loaded.CacheDir != wantCacheDir {
 		t.Fatalf("CacheDir = %q, want %q", loaded.CacheDir, wantCacheDir)
+	}
+	if runtime.GOOS == "windows" {
+		localApp := filepath.Join(tmpHome, "LocalApp")
+		loadedWin, err := LoadWithEnv(cfgPath, func(k string) string {
+			if k == "LOCALAPPDATA" {
+				return localApp
+			}
+			return ""
+		})
+		if err != nil {
+			t.Fatalf("LoadWithEnv(LOCALAPPDATA): %v", err)
+		}
+		if wantWin := filepath.Join(localApp, "veri", "cache"); loadedWin.CacheDir != wantWin {
+			t.Fatalf("CacheDir(LOCALAPPDATA) = %q, want %q", loadedWin.CacheDir, wantWin)
+		}
 	}
 
 	cliPolicy := loaded.Config.Cache.EffectiveCLI()

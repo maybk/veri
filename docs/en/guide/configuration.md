@@ -31,7 +31,7 @@ Without `--config`, `veri` uses the first non-empty path in order:
 | XDG override | `XDG_CONFIG_HOME/veri/config.toml` (when `XDG_CONFIG_HOME` is set) |
 | Default (macOS / Windows / Linux) | `~/.config/veri/config.toml` |
 
-CLI disk cache lives in `~/.cache/veri/` (`%USERPROFILE%\.cache\veri\` on Windows) with precedence `VERI_CACHE_DIR` > `cache.dir` > `XDG_CACHE_HOME/veri` > `~/.cache/veri`; inspect or clear with `veri cache info` / `veri cache clear`.
+CLI disk cache lives in `~/.cache/veri/` (`%LOCALAPPDATA%\veri\cache` on Windows) with precedence `VERI_CACHE_DIR` > `cache.dir` > `XDG_CACHE_HOME/veri` > platform default; inspect or clear with `veri cache info` / `veri cache clear`.
 
 Update settings via `veri config set`, or run `veri config init` to edit `config.toml` directly (see the [Usage Guide](./usage.md#configure-api-keys) for API keys):
 
@@ -101,7 +101,7 @@ Caching is unified under `[cache]`: CLI uses local disk cache; MCP search uses i
 | Field | Default | Description |
 | --- | --- | --- |
 | `cache.enabled` | `true` | Master cache switch (`false` disables both CLI and MCP caching) |
-| `cache.dir` | `""` | Disk cache directory (empty uses `~/.cache/veri`) |
+| `cache.dir` | `""` | Disk cache directory (empty uses platform default: `~/.cache/veri`, or `%LOCALAPPDATA%\veri\cache` on Windows) |
 | `cache.fetch_ttl` | `"15m"` | Default page cache TTL (shared by CLI and MCP) |
 | `cache.search_ttl` | `"0s"` | Default search cache TTL (disabled by default in CLI for freshness) |
 | `cache.max_bytes` | `"32MB"` | Disk cache size cap (evicts least-recently-used entries) |

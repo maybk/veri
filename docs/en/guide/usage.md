@@ -354,7 +354,7 @@ curl -fsSL https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.s
 # Windows (PowerShell; removes veri.exe and the user PATH entry added by install.ps1, keeping config, keys, and cache)
 irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1 | iex
 
-# Preview removals, or also purge %USERPROFILE%\.config\veri and %USERPROFILE%\.cache\veri
+# Preview removals, or also purge %USERPROFILE%\.config\veri and %LOCALAPPDATA%\veri\cache
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1))) -DryRun
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1))) -Purge
 ```
@@ -373,7 +373,7 @@ mise uninstall npm:@maybk/veri      # mise (or mise uninstall github:maybk/veri)
 **Optional data & integration cleanup**
 
 - **Config & encrypted keys**: `~/.config/veri` (Windows: `%USERPROFILE%\.config\veri`).
-- **Local disk cache**: `~/.cache/veri` (Windows: `%USERPROFILE%\.cache\veri`; or run `veri cache clear` first).
+- **Local disk cache**: `~/.cache/veri` (Windows: `%LOCALAPPDATA%\veri\cache`; or run `veri cache clear` first).
 - **Agent Skill**: `npx skills remove veri -g` (or remove `~/.agents/skills/veri` for offline installs).
 - **MCP client**: manually remove the `"veri"` entry from your host's `mcpServers` config.
 

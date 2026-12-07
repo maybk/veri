@@ -47,7 +47,7 @@
 
 # [cache]
 # enabled = true                          # master cache switch (false disables CLI and MCP)
-# dir = ""                                # disk cache directory (empty uses ~/.cache/veri)
+# dir = ""                                # disk cache directory (empty uses ~/.cache/veri; %LOCALAPPDATA%\veri\cache on Windows)
 # fetch_ttl = "15m"                       # default page-fetch TTL (shared by CLI and MCP)
 # search_ttl = "0s"                       # default search TTL (CLI stays live by default)
 # max_bytes = "32MB"                      # disk cache size limit

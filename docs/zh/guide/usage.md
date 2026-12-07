@@ -354,7 +354,7 @@ curl -fsSL https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.s
 # Windows（PowerShell，默认移除 veri.exe 与脚本写入的用户 PATH，保留配置、密钥与缓存）
 irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1 | iex
 
-# 预览或一并清理 %USERPROFILE%\.config\veri 与 %USERPROFILE%\.cache\veri
+# 预览或一并清理 %USERPROFILE%\.config\veri 与 %LOCALAPPDATA%\veri\cache
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1))) -DryRun
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/maybk/veri/main/scripts/uninstall.ps1))) -Purge
 ```
@@ -373,7 +373,7 @@ mise uninstall npm:@maybk/veri      # mise（或 mise uninstall github:maybk/ver
 **可选数据与集成清理**
 
 - **配置与加密密钥**：`~/.config/veri`（Windows：`%USERPROFILE%\.config\veri`）。
-- **本地磁盘缓存**：`~/.cache/veri`（Windows：`%USERPROFILE%\.cache\veri`；也可先执行 `veri cache clear`）。
+- **本地磁盘缓存**：`~/.cache/veri`（Windows：`%LOCALAPPDATA%\veri\cache`；也可先执行 `veri cache clear`）。
 - **Agent Skill**：`npx skills remove veri -g`（离线安装则删除 `~/.agents/skills/veri`）。
 - **MCP 客户端**：从宿主配置的 `mcpServers` 中手动移除 `"veri"` 条目。
 

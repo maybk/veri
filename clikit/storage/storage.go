@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 )
 
@@ -62,12 +63,17 @@ func ResolveConfigDir(appDirName, fileName, explicitConfigPath, envVarName strin
 	return filepath.Dir(cfgPath), nil
 }
 
-// ResolveCacheDir 按三端（macOS / Windows / Linux）统一优先级解析应用缓存目录绝对路径：
+// ResolveCacheDir 按跨平台优先级解析应用缓存目录绝对路径：
 //  1. explicitDir（显式指定目录，如已完成合并的配置/参数路径）
 //  2. envVarName 指定的环境变量（非空时）
 //  3. $XDG_CACHE_HOME/<appDirName>（显式设置 XDG_CACHE_HOME 时）
-//  4. ~/.cache/<appDirName>（Windows 为 %USERPROFILE%\.cache\<appDirName>）
+//  4. 平台默认目录：macOS / Linux 为 ~/.cache/<appDirName>；
+//     Windows 为 %LOCALAPPDATA%\<appDirName>\cache（LOCALAPPDATA 未设置时回退 %USERPROFILE%\AppData\Local\<appDirName>\cache）
 func ResolveCacheDir(appDirName, explicitDir, envVarName string, getenv func(string) string) (string, error) {
+	return resolveCacheDirForOS(runtime.GOOS, appDirName, explicitDir, envVarName, getenv)
+}
+
+func resolveCacheDirForOS(goos, appDirName, explicitDir, envVarName string, getenv func(string) string) (string, error) {
 	if getenv == nil {
 		getenv = os.Getenv
 	}
@@ -86,9 +92,32 @@ func ResolveCacheDir(appDirName, explicitDir, envVarName string, getenv func(str
 		}
 		return filepath.Join(expanded, appDirName), nil
 	}
+	if goos == "windows" {
+		if localAppData := lookupEnvFold(getenv, "LOCALAPPDATA", "LocalAppData"); localAppData != "" {
+			expanded, err := ExpandHome(localAppData)
+			if err != nil {
+				return "", err
+			}
+			return filepath.Join(expanded, appDirName, "cache"), nil
+		}
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", fmt.Errorf("cannot determine user home directory: %w", err)
+		}
+		return filepath.Join(home, "AppData", "Local", appDirName, "cache"), nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("cannot determine user home directory: %w", err)
 	}
 	return filepath.Join(home, ".cache", appDirName), nil
+}
+
+func lookupEnvFold(getenv func(string) string, names ...string) string {
+	for _, name := range names {
+		if v := strings.TrimSpace(getenv(name)); v != "" {
+			return v
+		}
+	}
+	return ""
 }

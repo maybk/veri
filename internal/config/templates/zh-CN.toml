@@ -47,7 +47,7 @@
 
 # [cache]
 # enabled = true                          # 缓存总开关（false 关闭 CLI 与 MCP 全部缓存）
-# dir = ""                                # 磁盘缓存目录（留空使用 ~/.cache/veri）
+# dir = ""                                # 磁盘缓存目录（留空默认 ~/.cache/veri，Windows 为 %LOCALAPPDATA%\veri\cache）
 # fetch_ttl = "15m"                       # 默认网页正文缓存有效期（CLI 与 MCP 共享）
 # search_ttl = "0s"                       # 默认检索缓存有效期（CLI 默认不缓存）
 # max_bytes = "32MB"                      # 磁盘缓存容量上限

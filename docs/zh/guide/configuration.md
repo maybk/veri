@@ -31,7 +31,7 @@
 | XDG 覆盖 | `XDG_CONFIG_HOME/veri/config.toml`（显式设置了 `XDG_CONFIG_HOME` 时） |
 | 默认路径（macOS / Windows / Linux） | `~/.config/veri/config.toml` |
 
-CLI 磁盘缓存三端统一存放在 `~/.cache/veri/`（Windows 为 `%USERPROFILE%\.cache\veri\`），优先级：`VERI_CACHE_DIR` > `cache.dir` > `XDG_CACHE_HOME/veri` > `~/.cache/veri`；可用 `veri cache info` / `veri cache clear` 查看或清理。
+CLI 磁盘缓存默认存放在 `~/.cache/veri/`（Windows 为 `%LOCALAPPDATA%\veri\cache`），优先级：`VERI_CACHE_DIR` > `cache.dir` > `XDG_CACHE_HOME/veri` > 平台默认目录；可用 `veri cache info` / `veri cache clear` 查看或清理。
 
 支持 `veri config set` 逐项修改，或 `veri config init` 生成模板后直接编辑 `config.toml`（密钥管理见[使用指南](./usage.md#配置-api-key)）：
 
@@ -101,7 +101,7 @@ veri config show                               # 查看合并并脱敏后的生�
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
 | `cache.enabled` | `true` | 缓存总开关（`false` 同时关闭 CLI 与 MCP） |
-| `cache.dir` | `""` | 磁盘缓存目录（留空使用 `~/.cache/veri`） |
+| `cache.dir` | `""` | 磁盘缓存目录（留空使用平台默认：`~/.cache/veri`，Windows 为 `%LOCALAPPDATA%\veri\cache`） |
 | `cache.fetch_ttl` | `"15m"` | 默认网页正文缓存有效期（CLI 与 MCP 共享） |
 | `cache.search_ttl` | `"0s"` | 默认检索缓存有效期（CLI 默认关闭以保持实时） |
 | `cache.max_bytes` | `"32MB"` | 磁盘缓存体积上限（超限按最近访问淘汰） |

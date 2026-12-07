@@ -53,7 +53,7 @@ func defaultSecretsDirFor(cfgDir string) string {
 	return filepath.Join(cfgDir, spec.SecretsDirName)
 }
 
-// ResolveCacheDir 按三端统一优先级解析磁盘缓存目录（默认 ~/.cache/veri）。
+// ResolveCacheDir 按跨平台优先级解析磁盘缓存目录（macOS / Linux 默认 ~/.cache/veri，Windows 默认 %LOCALAPPDATA%\veri\cache）。
 func ResolveCacheDir(explicitDir string, getenv func(string) string) (string, error) {
 	return storage.ResolveCacheDir(spec.ConfigDirName, explicitDir, spec.EnvCacheDir, getenv)
 }
