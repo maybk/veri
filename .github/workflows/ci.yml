@@ -201,15 +201,21 @@ jobs:
           $tmpDir = Join-Path $env:RUNNER_TEMP ("veri-uninstall-smoke-" + [System.Guid]::NewGuid().ToString("N"))
           $fakeLocal = Join-Path $tmpDir 'localappdata'
           $fakeHome = Join-Path $tmpDir 'home'
-          $defaultBin = Join-Path $fakeLocal 'veri\bin'
+          $defaultRoot = Join-Path $fakeLocal 'veri'
+          $defaultBin = Join-Path $defaultRoot 'bin'
+          $defaultCache = Join-Path $defaultRoot 'cache'
+          $defaultConfig = Join-Path $fakeHome '.config\veri'
           $precious = Join-Path $tmpDir 'precious'
           $scoopBin = Join-Path $tmpDir 'scoop\apps\veri\current'
-          New-Item -ItemType Directory -Force -Path $defaultBin, (Join-Path $fakeHome '.config\veri'), (Join-Path $fakeHome '.cache\veri'), $precious, $scoopBin | Out-Null
+          New-Item -ItemType Directory -Force -Path $defaultBin, (Join-Path $defaultCache 'v1'), (Join-Path $defaultConfig 'secrets'), $precious, $scoopBin | Out-Null
           try {
             $fakeExe = Join-Path $defaultBin 'veri.exe'
             Set-Content -LiteralPath $fakeExe -Value 'mock' -Encoding UTF8
+            Set-Content -LiteralPath (Join-Path $defaultConfig 'secrets\secrets.json') -Value '{}' -Encoding UTF8
+            Set-Content -LiteralPath (Join-Path $defaultCache 'CACHEDIR.TAG') -Value 'Signature: 8a477f597d28d172789f06886806bc55' -Encoding UTF8
+            Set-Content -LiteralPath (Join-Path $defaultCache 'v1\page.json') -Value 'cached' -Encoding UTF8
             Set-Content -LiteralPath (Join-Path $precious 'keep.txt') -Value 'keep' -Encoding UTF8
-            New-Item -ItemType Junction -Path (Join-Path $fakeHome '.config\veri\link') -Target $precious | Out-Null
+            New-Item -ItemType Junction -Path (Join-Path $defaultConfig 'link') -Target $precious | Out-Null
             Set-Content -LiteralPath (Join-Path $scoopBin 'veri.exe') -Value 'mock' -Encoding UTF8
 
             $savedEnv = @{}
@@ -228,12 +234,16 @@ jobs:
               if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $fakeExe) -or -not $dryOut.Contains('[dry-run] Would remove')) {
                 throw "uninstall.ps1 -DryRun failed smoke check: $dryOut"
               }
+              $purgeDryOut = (powershell.exe -NoProfile -File scripts/uninstall.ps1 -DryRun -Purge 2>&1 | Out-String)
+              if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $defaultCache) -or -not $purgeDryOut.Contains("[dry-run] Would remove cache directory: $defaultCache") -or -not $purgeDryOut.Contains("[dry-run] Would remove empty directory $defaultRoot")) {
+                throw "uninstall.ps1 -DryRun -Purge failed smoke check: $purgeDryOut"
+              }
               powershell.exe -NoProfile -File scripts/uninstall.ps1 | Out-Null
-              if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $fakeExe) -or (Test-Path -LiteralPath (Join-Path $fakeLocal 'veri')) -or -not (Test-Path -LiteralPath (Join-Path $fakeHome '.config\veri'))) {
+              if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $fakeExe) -or (Test-Path -LiteralPath $defaultBin) -or -not (Test-Path -LiteralPath $defaultCache) -or -not (Test-Path -LiteralPath $defaultConfig)) {
                 throw "uninstall.ps1 default uninstall failed smoke check"
               }
               powershell.exe -NoProfile -File scripts/uninstall.ps1 -Purge | Out-Null
-              if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath (Join-Path $fakeHome '.config\veri')) -or (Test-Path -LiteralPath (Join-Path $fakeHome '.cache\veri')) -or -not (Test-Path -LiteralPath (Join-Path $precious 'keep.txt'))) {
+              if ($LASTEXITCODE -ne 0 -or (Test-Path -LiteralPath $defaultConfig) -or (Test-Path -LiteralPath $defaultCache) -or (Test-Path -LiteralPath $defaultRoot) -or -not (Test-Path -LiteralPath (Join-Path $precious 'keep.txt'))) {
                 throw "uninstall.ps1 -Purge failed smoke or traversed nested junction"
               }
             } finally {

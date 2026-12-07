@@ -115,6 +115,11 @@ if ! grep -Fq "if: github.workflow == 'CI'" <<<"$ci_test_job" ||
   echo "ci.yml test matrix must run race tests across all 3 OSes on direct CI and skip duplicate runs in Release/Rolling callers" >&2
   exit 1
 fi
+if grep -Fq '.cache\veri' <<<"$ci_test_job" ||
+  ! grep -Fq "Join-Path \$defaultRoot 'cache'" <<<"$ci_test_job"; then
+  echo "ci.yml Windows uninstall smoke check must verify %LOCALAPPDATA%\\veri\\cache without legacy .cache\\veri" >&2
+  exit 1
+fi
 
 ci_roundtrip_job="$(awk '/^  artifact-roundtrip:/,0' "$ci_workflow")"
 if ! grep -Fq "steps.download.outcome == 'failure'" <<<"$ci_roundtrip_job" ||
