@@ -4,7 +4,7 @@
 
 | 组件 | 要求 |
 | --- | --- |
-| Go | `>= 1.27.4`，全程启用 `CGO_ENABLED=0` |
+| Go | `>= 1.27.5`，全程启用 `CGO_ENABLED=0` |
 | Task（可选） | `go-task` v3，用于执行 `Taskfile.yml` 开发、检查与跨平台打包任务 |
 | 静态与漏洞扫描（可选） | `golangci-lint` v2、`govulncheck`（未安装或版本不匹配时，`task lint` / `task check` 自动通过 `go run` 执行与 CI 一致的版本） |
 | Node.js（可选） | 仅在执行 `task dev` 启动 `@modelcontextprotocol/inspector` 调试面板时使用 |
